@@ -47,6 +47,7 @@ export default function Calculator() {
   const [lineItems, setLineItems] = useState<LineItem[]>([
     { id: crypto.randomUUID(), bundleId: null, pieces: 0 }
   ]);
+  const [maxStackHeight, setMaxStackHeight] = useState<string>("2");
   
   const selectedTruck = useMemo(() => 
     trucks.find(t => t.id.toString() === selectedTruckId),
@@ -109,8 +110,8 @@ export default function Calculator() {
       }
     });
     
-    return [...items, ...combinePartialStacks(partials)];
-  }, [lineItems, bundles]);
+    return [...items, ...combinePartialStacks(partials, parseInt(maxStackHeight, 10))];
+  }, [lineItems, bundles, maxStackHeight]);
   
   const packingResult = useMemo(() => {
     if (!selectedTruck) return null;
@@ -247,6 +248,28 @@ export default function Calculator() {
                   </div>
                 );
               })}
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardHeader className="pb-4">
+              <CardTitle>3. Empilhamento de Sobras</CardTitle>
+              <CardDescription>
+                Quantos fardos parciais (pilhas pela metade) podem ser empilhados no mesmo espaço.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Select value={maxStackHeight} onValueChange={setMaxStackHeight}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">Não empilhar (1 por espaço)</SelectItem>
+                  <SelectItem value="2">Até 2 fardos por pilha</SelectItem>
+                  <SelectItem value="3">Até 3 fardos por pilha</SelectItem>
+                  <SelectItem value="4">Até 4 fardos por pilha</SelectItem>
+                </SelectContent>
+              </Select>
             </CardContent>
           </Card>
         </div>

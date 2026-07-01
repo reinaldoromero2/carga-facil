@@ -80,35 +80,23 @@ export interface PartialStack {
 }
 
 /**
- * Pairs up leftover partial (half) bundles so that two partial stacks from
- * different line items can share the same footprint space, stacked one on
- * top of the other, instead of each taking up its own slot on the truck bed.
- * Any partial stack left unpaired at the end still occupies its own slot.
+ * Groups leftover partial (half) bundles so that up to `maxStackHeight`
+ * partial stacks from different line items can share the same footprint
+ * space, stacked one on top of the other, instead of each taking up its own
+ * slot on the truck bed. Any partial stacks left over at the end (fewer than
+ * `maxStackHeight`) still form a group and occupy a single shared slot.
  */
-export function combinePartialStacks(partials: PartialStack[]): ItemToPack[] {
+export function combinePartialStacks(partials: PartialStack[], maxStackHeight: number = 2): ItemToPack[] {
+  const height = Math.max(1, Math.floor(maxStackHeight));
   const sorted = [...partials];
   const combined: ItemToPack[] = [];
   
   let i = 0;
   while (i < sorted.length) {
-    const first = sorted[i];
-    const second = sorted[i + 1];
+    const group = sorted.slice(i, i + height);
     
-    if (second) {
-      combined.push({
-        id: `${first.id}+${second.id}`,
-        name: `${first.name} + ${second.name}`,
-        width: Math.max(first.width, second.width),
-        length: Math.max(first.length, second.length),
-        colorHex: first.colorHex,
-        pieces: first.pieces + second.pieces,
-        layers: [
-          { name: first.name, colorHex: first.colorHex, fraction: first.fraction, pieces: first.pieces },
-          { name: second.name, colorHex: second.colorHex, fraction: second.fraction, pieces: second.pieces },
-        ],
-      });
-      i += 2;
-    } else {
+    if (group.length === 1) {
+      const first = group[0];
       combined.push({
         id: first.id,
         name: first.name,
@@ -118,8 +106,19 @@ export function combinePartialStacks(partials: PartialStack[]): ItemToPack[] {
         pieces: first.pieces,
         layers: [{ name: first.name, colorHex: first.colorHex, fraction: first.fraction, pieces: first.pieces }],
       });
-      i += 1;
+    } else {
+      combined.push({
+        id: group.map(g => g.id).join("+"),
+        name: group.map(g => g.name).join(" + "),
+        width: Math.max(...group.map(g => g.width)),
+        length: Math.max(...group.map(g => g.length)),
+        colorHex: group[0].colorHex,
+        pieces: group.reduce((sum, g) => sum + g.pieces, 0),
+        layers: group.map(g => ({ name: g.name, colorHex: g.colorHex, fraction: g.fraction, pieces: g.pieces })),
+      });
     }
+    
+    i += height;
   }
   
   return combined;
