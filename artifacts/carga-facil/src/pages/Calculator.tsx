@@ -21,7 +21,7 @@ import {
   SelectValue 
 } from "@/components/ui/select";
 import { Plus, Trash2, AlertTriangle, CheckCircle2 } from "lucide-react";
-import { packItems, ItemToPack } from "@/lib/packing";
+import { packItems, ItemToPack, PartialStack, combinePartialStacks } from "@/lib/packing";
 import { cn } from "@/lib/utils";
 
 interface LineItem {
@@ -70,6 +70,7 @@ export default function Calculator() {
   
   const itemsToPack = useMemo(() => {
     const items: ItemToPack[] = [];
+    const partials: PartialStack[] = [];
     
     lineItems.forEach((line, index) => {
       if (!line.bundleId || !line.pieces || line.pieces <= 0) return;
@@ -77,10 +78,12 @@ export default function Calculator() {
       const bundle = bundles.find(b => b.id === line.bundleId);
       if (!bundle) return;
       
-      const numBundles = Math.ceil(line.pieces / bundle.piecesPerBundle);
+      const exactBundles = line.pieces / bundle.piecesPerBundle;
+      const wholeBundles = Math.floor(exactBundles);
+      const fraction = exactBundles - wholeBundles;
       const color = COLORS[index % COLORS.length];
       
-      for (let i = 0; i < numBundles; i++) {
+      for (let i = 0; i < wholeBundles; i++) {
         items.push({
           id: `${line.id}-${i}`,
           name: bundle.name,
@@ -89,9 +92,22 @@ export default function Calculator() {
           colorHex: color,
         });
       }
+      
+      // Leftover fraction (e.g. half a fardo) goes into a shared pool so it
+      // can be stacked in the same footprint as another line's leftover.
+      if (fraction > 1e-9) {
+        partials.push({
+          id: `${line.id}-partial`,
+          name: bundle.name,
+          width: bundle.widthMeters,
+          length: bundle.lengthMeters,
+          colorHex: color,
+          fraction,
+        });
+      }
     });
     
-    return items;
+    return [...items, ...combinePartialStacks(partials)];
   }, [lineItems, bundles]);
   
   const packingResult = useMemo(() => {
@@ -293,12 +309,14 @@ export default function Calculator() {
                       {/* Packed Items */}
                       {packingResult.packed.map((item) => {
                         const isOverflowing = item.y + item.length > selectedTruck.lengthMeters || item.x + item.width > selectedTruck.widthMeters;
+                        const isStacked = (item.layers?.length ?? 0) > 1;
                         
                         return (
                           <div
                             key={item.id}
                             className={cn(
-                              "absolute border border-black/20 shadow-sm transition-all duration-300 flex items-center justify-center overflow-hidden",
+                              "absolute border shadow-sm transition-all duration-300 overflow-hidden flex flex-col",
+                              isStacked ? "border-2 border-dashed border-black/40" : "border border-black/20",
                               isOverflowing && "opacity-60 grayscale"
                             )}
                             style={{
@@ -306,13 +324,33 @@ export default function Calculator() {
                               top: `${item.y * scale}px`,
                               width: `${item.width * scale}px`,
                               height: `${item.length * scale}px`,
-                              backgroundColor: item.colorHex,
+                              backgroundColor: isStacked ? undefined : item.colorHex,
                             }}
-                            title={`${item.name} (${item.width}m x ${item.length}m)`}
+                            title={
+                              isStacked
+                                ? item.layers!.map(l => `${l.name} (empilhado, ${Math.round(l.fraction * 100)}% de fardo)`).join(" + ")
+                                : `${item.name} (${item.width}m x ${item.length}m)`
+                            }
                           >
-                            <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                              {item.width}x{item.length}
-                            </span>
+                            {isStacked ? (
+                              item.layers!.map((layer, layerIndex) => (
+                                <div
+                                  key={layerIndex}
+                                  className="flex-1 flex items-center justify-center relative"
+                                  style={{ backgroundColor: layer.colorHex }}
+                                >
+                                  <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                    {Math.round(layer.fraction * 100)}% pilha
+                                  </span>
+                                </div>
+                              ))
+                            ) : (
+                              <div className="flex-1 flex items-center justify-center">
+                                <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                  {item.width}x{item.length}
+                                </span>
+                              </div>
+                            )}
                           </div>
                         );
                       })}

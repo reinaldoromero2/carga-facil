@@ -1,9 +1,16 @@
+export interface ItemLayer {
+  name: string;
+  colorHex: string;
+  fraction: number;
+}
+
 export interface ItemToPack {
   id: string;
   width: number;
   length: number;
   name: string;
   colorHex: string;
+  layers?: ItemLayer[];
 }
 
 export interface PackedItem {
@@ -14,6 +21,7 @@ export interface PackedItem {
   length: number;
   name: string;
   colorHex: string;
+  layers?: ItemLayer[];
 }
 
 export function packItems(truckWidth: number, truckLength: number, items: ItemToPack[]) {
@@ -56,4 +64,57 @@ export function packItems(truckWidth: number, truckLength: number, items: ItemTo
     totalLength,
     overflow
   };
+}
+
+export interface PartialStack {
+  id: string;
+  name: string;
+  colorHex: string;
+  width: number;
+  length: number;
+  fraction: number;
+}
+
+/**
+ * Pairs up leftover partial (half) bundles so that two partial stacks from
+ * different line items can share the same footprint space, stacked one on
+ * top of the other, instead of each taking up its own slot on the truck bed.
+ * Any partial stack left unpaired at the end still occupies its own slot.
+ */
+export function combinePartialStacks(partials: PartialStack[]): ItemToPack[] {
+  const sorted = [...partials];
+  const combined: ItemToPack[] = [];
+  
+  let i = 0;
+  while (i < sorted.length) {
+    const first = sorted[i];
+    const second = sorted[i + 1];
+    
+    if (second) {
+      combined.push({
+        id: `${first.id}+${second.id}`,
+        name: `${first.name} + ${second.name}`,
+        width: Math.max(first.width, second.width),
+        length: Math.max(first.length, second.length),
+        colorHex: first.colorHex,
+        layers: [
+          { name: first.name, colorHex: first.colorHex, fraction: first.fraction },
+          { name: second.name, colorHex: second.colorHex, fraction: second.fraction },
+        ],
+      });
+      i += 2;
+    } else {
+      combined.push({
+        id: first.id,
+        name: first.name,
+        width: first.width,
+        length: first.length,
+        colorHex: first.colorHex,
+        layers: [{ name: first.name, colorHex: first.colorHex, fraction: first.fraction }],
+      });
+      i += 1;
+    }
+  }
+  
+  return combined;
 }
