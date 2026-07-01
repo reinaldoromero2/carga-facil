@@ -10,6 +10,10 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: trucks
+    description: Truck registration operations
+  - name: bundles
+    description: Bundle (fardo) registration operations
 paths:
   /healthz:
     get:
@@ -24,7 +28,226 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /trucks:
+    get:
+      operationId: listTrucks
+      tags: [trucks]
+      summary: List trucks
+      responses:
+        "200":
+          description: List of trucks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Truck"
+    post:
+      operationId: createTruck
+      tags: [trucks]
+      summary: Register a new truck
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TruckInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Truck"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /trucks/{id}:
+    get:
+      operationId: getTruck
+      tags: [trucks]
+      summary: Get a truck by id
+      parameters:
+        - $ref: "#/components/parameters/TruckId"
+      responses:
+        "200":
+          description: Truck found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Truck"
+        "404":
+          description: Truck not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateTruck
+      tags: [trucks]
+      summary: Update a truck
+      parameters:
+        - $ref: "#/components/parameters/TruckId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TruckUpdate"
+      responses:
+        "200":
+          description: Updated truck
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Truck"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Truck not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteTruck
+      tags: [trucks]
+      summary: Delete a truck
+      parameters:
+        - $ref: "#/components/parameters/TruckId"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Truck not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /bundles:
+    get:
+      operationId: listBundles
+      tags: [bundles]
+      summary: List bundles (fardos)
+      responses:
+        "200":
+          description: List of bundles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Bundle"
+    post:
+      operationId: createBundle
+      tags: [bundles]
+      summary: Register a new bundle (fardo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BundleInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /bundles/{id}:
+    get:
+      operationId: getBundle
+      tags: [bundles]
+      summary: Get a bundle by id
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "200":
+          description: Bundle found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "404":
+          description: Bundle not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateBundle
+      tags: [bundles]
+      summary: Update a bundle
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BundleUpdate"
+      responses:
+        "200":
+          description: Updated bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Bundle not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteBundle
+      tags: [bundles]
+      summary: Delete a bundle
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Bundle not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
+  parameters:
+    TruckId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    BundleId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +256,103 @@ components:
           type: string
       required:
         - status
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    Truck:
+      type: object
+      required: [id, name, lengthMeters, widthMeters, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        lengthMeters:
+          type: number
+          description: Usable cargo length of the truck bed, in meters
+        widthMeters:
+          type: number
+          description: Usable cargo width of the truck bed, in meters
+        createdAt:
+          type: string
+          format: date-time
+    TruckInput:
+      type: object
+      required: [name, lengthMeters, widthMeters]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        lengthMeters:
+          type: number
+          exclusiveMinimum: 0
+        widthMeters:
+          type: number
+          exclusiveMinimum: 0
+    TruckUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        lengthMeters:
+          type: number
+          exclusiveMinimum: 0
+        widthMeters:
+          type: number
+          exclusiveMinimum: 0
+    Bundle:
+      type: object
+      required: [id, name, lengthMeters, widthMeters, piecesPerBundle, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        lengthMeters:
+          type: number
+          description: Length of a single bundle (fardo), in meters
+        widthMeters:
+          type: number
+          description: Width of a single bundle (fardo), in meters
+        piecesPerBundle:
+          type: integer
+          description: Number of pieces (peças) contained in a single bundle
+        createdAt:
+          type: string
+          format: date-time
+    BundleInput:
+      type: object
+      required: [name, lengthMeters, widthMeters, piecesPerBundle]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        lengthMeters:
+          type: number
+          exclusiveMinimum: 0
+        widthMeters:
+          type: number
+          exclusiveMinimum: 0
+        piecesPerBundle:
+          type: integer
+          minimum: 1
+    BundleUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        lengthMeters:
+          type: number
+          exclusiveMinimum: 0
+        widthMeters:
+          type: number
+          exclusiveMinimum: 0
+        piecesPerBundle:
+          type: integer
+          minimum: 1
 

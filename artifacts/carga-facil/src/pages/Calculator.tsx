@@ -1,0 +1,329 @@
+import { useState, useMemo } from "react";
+import { 
+  useListTrucks, 
+  useListBundles 
+} from "@workspace/api-client-react";
+import { 
+  Card, 
+  CardContent, 
+  CardDescription, 
+  CardHeader, 
+  CardTitle 
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { 
+  Select, 
+  SelectContent, 
+  SelectItem, 
+  SelectTrigger, 
+  SelectValue 
+} from "@/components/ui/select";
+import { Plus, Trash2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { packItems, ItemToPack } from "@/lib/packing";
+import { cn } from "@/lib/utils";
+
+interface LineItem {
+  id: string;
+  bundleId: number | null;
+  pieces: number;
+}
+
+const COLORS = [
+  "#2563eb", // blue-600
+  "#059669", // blue-600
+  "#d97706", // amber-600
+  "#7c3aed", // violet-600
+  "#db2777", // pink-600
+  "#ea580c", // orange-600
+];
+
+export default function Calculator() {
+  const { data: trucks = [], isLoading: isLoadingTrucks } = useListTrucks();
+  const { data: bundles = [], isLoading: isLoadingBundles } = useListBundles();
+  
+  const [selectedTruckId, setSelectedTruckId] = useState<string>("");
+  const [lineItems, setLineItems] = useState<LineItem[]>([
+    { id: crypto.randomUUID(), bundleId: null, pieces: 0 }
+  ]);
+  
+  const selectedTruck = useMemo(() => 
+    trucks.find(t => t.id.toString() === selectedTruckId),
+  [trucks, selectedTruckId]);
+  
+  const addLineItem = () => {
+    setLineItems([...lineItems, { id: crypto.randomUUID(), bundleId: null, pieces: 0 }]);
+  };
+  
+  const removeLineItem = (id: string) => {
+    if (lineItems.length > 1) {
+      setLineItems(lineItems.filter(item => item.id !== id));
+    }
+  };
+  
+  const updateLineItem = (id: string, field: keyof LineItem, value: any) => {
+    setLineItems(lineItems.map(item => 
+      item.id === id ? { ...item, [field]: value } : item
+    ));
+  };
+  
+  const itemsToPack = useMemo(() => {
+    const items: ItemToPack[] = [];
+    
+    lineItems.forEach((line, index) => {
+      if (!line.bundleId || !line.pieces || line.pieces <= 0) return;
+      
+      const bundle = bundles.find(b => b.id === line.bundleId);
+      if (!bundle) return;
+      
+      const numBundles = Math.ceil(line.pieces / bundle.piecesPerBundle);
+      const color = COLORS[index % COLORS.length];
+      
+      for (let i = 0; i < numBundles; i++) {
+        items.push({
+          id: `${line.id}-${i}`,
+          name: bundle.name,
+          width: bundle.widthMeters,
+          length: bundle.lengthMeters,
+          colorHex: color,
+        });
+      }
+    });
+    
+    return items;
+  }, [lineItems, bundles]);
+  
+  const packingResult = useMemo(() => {
+    if (!selectedTruck) return null;
+    return packItems(selectedTruck.widthMeters, selectedTruck.lengthMeters, itemsToPack);
+  }, [selectedTruck, itemsToPack]);
+  
+  const scale = useMemo(() => {
+    if (!selectedTruck) return 1;
+    // We want the truck drawing to fit within a certain container size
+    // max width container is maybe 600px
+    const maxContainerWidth = 600;
+    const maxContainerHeight = 600;
+    
+    const scaleX = maxContainerWidth / selectedTruck.widthMeters;
+    const scaleY = maxContainerHeight / selectedTruck.lengthMeters;
+    
+    return Math.min(scaleX, scaleY, 100); // Max scale 100px per meter
+  }, [selectedTruck]);
+
+  if (isLoadingTrucks || isLoadingBundles) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-3xl font-display font-bold tracking-tight">Calculadora de Carga</h1>
+        <p className="text-muted-foreground mt-1">Planeje o carregamento do seu caminhão de forma rápida.</p>
+      </div>
+      
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-5 space-y-6">
+          <Card>
+            <CardHeader className="pb-4">
+              <CardTitle>1. Selecione o Caminhão</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Select value={selectedTruckId} onValueChange={setSelectedTruckId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Escolha um caminhão..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {trucks.length === 0 ? (
+                    <div className="p-2 text-sm text-muted-foreground text-center">Nenhum caminhão cadastrado</div>
+                  ) : (
+                    trucks.map(truck => (
+                      <SelectItem key={truck.id} value={truck.id.toString()}>
+                        {truck.name} ({truck.lengthMeters}m x {truck.widthMeters}m)
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardHeader className="pb-4 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>2. Adicione os Itens</CardTitle>
+                <CardDescription>Quantidade de peças a serem enviadas.</CardDescription>
+              </div>
+              <Button size="sm" variant="outline" onClick={addLineItem} className="h-8">
+                <Plus className="h-4 w-4 mr-1" /> Add
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {lineItems.map((item, index) => {
+                const selectedBundle = bundles.find(b => b.id === item.bundleId);
+                const bundlesNeeded = selectedBundle && item.pieces > 0 
+                  ? Math.ceil(item.pieces / selectedBundle.piecesPerBundle) 
+                  : 0;
+                  
+                return (
+                  <div key={item.id} className="p-4 border rounded-lg bg-slate-50/50 dark:bg-slate-900/50 relative group transition-all">
+                    {lineItems.length > 1 && (
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="absolute top-2 right-2 h-6 w-6 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                        onClick={() => removeLineItem(item.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                    
+                    <div className="flex items-center gap-2 mb-3">
+                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
+                      <span className="text-sm font-medium">Linha {index + 1}</span>
+                    </div>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Tipo de Fardo</Label>
+                        <Select 
+                          value={item.bundleId?.toString() || ""} 
+                          onValueChange={(val) => updateLineItem(item.id, "bundleId", parseInt(val))}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Selecione..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {bundles.map(bundle => (
+                              <SelectItem key={bundle.id} value={bundle.id.toString()}>
+                                {bundle.name} ({bundle.piecesPerBundle} pçs/fardo)
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <Label>Quantidade (Peças)</Label>
+                        <Input 
+                          type="number" 
+                          min="0"
+                          value={item.pieces || ""} 
+                          onChange={(e) => updateLineItem(item.id, "pieces", parseInt(e.target.value) || 0)} 
+                          placeholder="Ex: 500"
+                        />
+                      </div>
+                    </div>
+                    
+                    {bundlesNeeded > 0 && (
+                      <div className="mt-3 text-sm flex items-center justify-between bg-white dark:bg-black p-2 rounded border">
+                        <span className="text-muted-foreground">Total calculado:</span>
+                        <span className="font-bold">{bundlesNeeded} {bundlesNeeded === 1 ? "fardo" : "fardos"}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        </div>
+        
+        <div className="lg:col-span-7">
+          <Card className="h-full flex flex-col">
+            <CardHeader>
+              <CardTitle>Visualização da Carga</CardTitle>
+            </CardHeader>
+            <CardContent className="flex-1 flex flex-col">
+              {!selectedTruck ? (
+                <div className="flex-1 flex items-center justify-center border-2 border-dashed rounded-lg p-8 text-center text-muted-foreground">
+                  Selecione um caminhão para ver a simulação.
+                </div>
+              ) : !packingResult ? (
+                <div className="flex-1 flex items-center justify-center border-2 border-dashed rounded-lg p-8 text-center text-muted-foreground">
+                  Adicione itens para visualizar o carregamento.
+                </div>
+              ) : (
+                <div className="space-y-6 flex-1 flex flex-col">
+                  {/* Status Banner */}
+                  <div className={cn(
+                    "p-4 rounded-lg flex items-start gap-3 transition-colors duration-500",
+                    packingResult.overflow 
+                      ? "bg-destructive/10 text-destructive border border-destructive/20" 
+                      : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
+                  )}>
+                    {packingResult.overflow ? (
+                      <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5" />
+                    )}
+                    <div>
+                      <h4 className="font-semibold text-sm">
+                        {packingResult.overflow ? "Atenção: A carga excede o limite!" : "Carga compatível"}
+                      </h4>
+                      <p className="text-sm opacity-90 mt-1">
+                        Comprimento ocupado: <span className="font-bold">{packingResult.totalLength.toFixed(2)}m</span> de {selectedTruck.lengthMeters}m<br/>
+                        Largura ocupada: <span className="font-bold">{packingResult.maxWidth.toFixed(2)}m</span> de {selectedTruck.widthMeters}m
+                      </p>
+                    </div>
+                  </div>
+                  
+                  {/* Canvas Container */}
+                  <div className="flex-1 flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-lg border overflow-hidden p-4 relative min-h-[400px]">
+                    {/* The Truck Bed */}
+                    <div 
+                      className={cn(
+                        "relative bg-white dark:bg-slate-800 transition-all duration-500 shadow-sm border-2",
+                        packingResult.overflow ? "border-destructive" : "border-slate-300 dark:border-slate-600"
+                      )}
+                      style={{
+                        width: `${selectedTruck.widthMeters * scale}px`,
+                        height: `${selectedTruck.lengthMeters * scale}px`,
+                      }}
+                    >
+                      {/* Truck Cab Indicator (Decorative) */}
+                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 w-3/4 h-12 bg-slate-200 dark:bg-slate-700 rounded-t-xl border-t border-l border-r border-slate-300 dark:border-slate-600 -mb-px flex items-center justify-center">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Cabine</span>
+                      </div>
+                      
+                      {/* Packed Items */}
+                      {packingResult.packed.map((item) => {
+                        const isOverflowing = item.y + item.length > selectedTruck.lengthMeters || item.x + item.width > selectedTruck.widthMeters;
+                        
+                        return (
+                          <div
+                            key={item.id}
+                            className={cn(
+                              "absolute border border-black/20 shadow-sm transition-all duration-300 flex items-center justify-center overflow-hidden",
+                              isOverflowing && "opacity-60 grayscale"
+                            )}
+                            style={{
+                              left: `${item.x * scale}px`,
+                              top: `${item.y * scale}px`,
+                              width: `${item.width * scale}px`,
+                              height: `${item.length * scale}px`,
+                              backgroundColor: item.colorHex,
+                            }}
+                            title={`${item.name} (${item.width}m x ${item.length}m)`}
+                          >
+                            <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                              {item.width}x{item.length}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
