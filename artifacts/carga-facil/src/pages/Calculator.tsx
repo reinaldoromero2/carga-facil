@@ -90,6 +90,7 @@ export default function Calculator() {
           width: bundle.widthMeters,
           length: bundle.lengthMeters,
           colorHex: color,
+          pieces: bundle.piecesPerBundle,
         });
       }
       
@@ -103,6 +104,7 @@ export default function Calculator() {
           length: bundle.lengthMeters,
           colorHex: color,
           fraction,
+          pieces: Math.round(fraction * bundle.piecesPerBundle),
         });
       }
     });
@@ -328,8 +330,8 @@ export default function Calculator() {
                             }}
                             title={
                               isStacked
-                                ? item.layers!.map(l => `${l.name} (empilhado, ${Math.round(l.fraction * 100)}% de fardo)`).join(" + ")
-                                : `${item.name} (${item.width}m x ${item.length}m)`
+                                ? item.layers!.map(l => `${l.name}: ${l.pieces} peças (empilhado, ${Math.round(l.fraction * 100)}% de fardo)`).join(" + ")
+                                : `${item.name}: ${item.pieces} peças`
                             }
                           >
                             {isStacked ? (
@@ -340,14 +342,14 @@ export default function Calculator() {
                                   style={{ backgroundColor: layer.colorHex }}
                                 >
                                   <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                    {Math.round(layer.fraction * 100)}% pilha
+                                    {layer.pieces} pçs
                                   </span>
                                 </div>
                               ))
                             ) : (
                               <div className="flex-1 flex items-center justify-center">
                                 <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                  {item.width}x{item.length}
+                                  {item.pieces} pçs
                                 </span>
                               </div>
                             )}

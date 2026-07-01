@@ -2,6 +2,7 @@ export interface ItemLayer {
   name: string;
   colorHex: string;
   fraction: number;
+  pieces: number;
 }
 
 export interface ItemToPack {
@@ -10,6 +11,7 @@ export interface ItemToPack {
   length: number;
   name: string;
   colorHex: string;
+  pieces: number;
   layers?: ItemLayer[];
 }
 
@@ -21,6 +23,7 @@ export interface PackedItem {
   length: number;
   name: string;
   colorHex: string;
+  pieces: number;
   layers?: ItemLayer[];
 }
 
@@ -73,6 +76,7 @@ export interface PartialStack {
   width: number;
   length: number;
   fraction: number;
+  pieces: number;
 }
 
 /**
@@ -97,9 +101,10 @@ export function combinePartialStacks(partials: PartialStack[]): ItemToPack[] {
         width: Math.max(first.width, second.width),
         length: Math.max(first.length, second.length),
         colorHex: first.colorHex,
+        pieces: first.pieces + second.pieces,
         layers: [
-          { name: first.name, colorHex: first.colorHex, fraction: first.fraction },
-          { name: second.name, colorHex: second.colorHex, fraction: second.fraction },
+          { name: first.name, colorHex: first.colorHex, fraction: first.fraction, pieces: first.pieces },
+          { name: second.name, colorHex: second.colorHex, fraction: second.fraction, pieces: second.pieces },
         ],
       });
       i += 2;
@@ -110,7 +115,8 @@ export function combinePartialStacks(partials: PartialStack[]): ItemToPack[] {
         width: first.width,
         length: first.length,
         colorHex: first.colorHex,
-        layers: [{ name: first.name, colorHex: first.colorHex, fraction: first.fraction }],
+        pieces: first.pieces,
+        layers: [{ name: first.name, colorHex: first.colorHex, fraction: first.fraction, pieces: first.pieces }],
       });
       i += 1;
     }
