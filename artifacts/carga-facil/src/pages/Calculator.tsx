@@ -20,7 +20,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Plus, Trash2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers } from "lucide-react";
 import { packItems, ItemToPack, PartialStack, combinePartialStacks } from "@/lib/packing";
 import { cn } from "@/lib/utils";
 
@@ -117,6 +117,14 @@ export default function Calculator() {
     if (!selectedTruck) return null;
     return packItems(selectedTruck.widthMeters, selectedTruck.lengthMeters, itemsToPack);
   }, [selectedTruck, itemsToPack]);
+  
+  const stackedSlotsCount = useMemo(() => 
+    itemsToPack.filter(item => (item.layers?.length ?? 0) > 1).length,
+  [itemsToPack]);
+  
+  const partialFardosCount = useMemo(() => 
+    itemsToPack.reduce((sum, item) => sum + (item.layers?.length ?? 0), 0),
+  [itemsToPack]);
   
   const scale = useMemo(() => {
     if (!selectedTruck) return 1;
@@ -313,6 +321,15 @@ export default function Calculator() {
                     </div>
                   </div>
                   
+                  {stackedSlotsCount > 0 && (
+                    <div className="flex items-center gap-2 text-sm bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 rounded-lg px-3 py-2">
+                      <Layers className="h-4 w-4 shrink-0" />
+                      <span>
+                        <span className="font-bold">{partialFardosCount} fardo(s) parcial(is)</span> combinado(s) em <span className="font-bold">{stackedSlotsCount} espaço(s)</span> empilhado(s) — procure as caixas com borda tracejada amarela e o selo <span className="font-bold">×N</span>.
+                      </span>
+                    </div>
+                  )}
+                  
                   {/* Canvas Container */}
                   <div className="flex-1 flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-lg border overflow-hidden p-4 relative min-h-[400px]">
                     {/* The Truck Bed */}
@@ -340,9 +357,10 @@ export default function Calculator() {
                           <div
                             key={item.id}
                             className={cn(
-                              "absolute border shadow-sm transition-all duration-300 overflow-hidden flex flex-col",
-                              isStacked ? "border-2 border-dashed border-black/40" : "border border-black/20",
-                              isOverflowing && "opacity-60 grayscale"
+                              "absolute shadow-sm transition-all duration-300 overflow-hidden flex flex-col",
+                              isStacked ? "border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10" : "border border-black/20",
+                              isOverflowing && !isStacked && "opacity-60 grayscale",
+                              isOverflowing && isStacked && "opacity-80"
                             )}
                             style={{
                               left: `${item.x * scale}px`,
@@ -357,11 +375,19 @@ export default function Calculator() {
                                 : `${item.name}: ${item.pieces} peças`
                             }
                           >
+                            {isStacked && (
+                              <div className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-bold px-1 py-0.5 rounded-bl z-20 leading-none">
+                                ×{item.layers!.length}
+                              </div>
+                            )}
                             {isStacked ? (
                               item.layers!.map((layer, layerIndex) => (
                                 <div
                                   key={layerIndex}
-                                  className="flex-1 flex items-center justify-center relative"
+                                  className={cn(
+                                    "flex-1 flex items-center justify-center relative",
+                                    layerIndex > 0 && "border-t-2 border-dashed border-white/60"
+                                  )}
                                   style={{ backgroundColor: layer.colorHex }}
                                 >
                                   <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">

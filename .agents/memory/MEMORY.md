@@ -1,0 +1,1 @@
+- [Row-packing stacking visibility](packing-row-based-stacking.md) — combining N boxes into one footprint slot can be invisible if row-based packing still needs the same row count; verify totalLength changes, not just item count.
