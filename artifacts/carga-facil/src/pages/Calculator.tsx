@@ -20,9 +20,10 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers } from "lucide-react";
-import { packItems, ItemToPack, PartialStack, combinePartialStacks } from "@/lib/packing";
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2 } from "lucide-react";
+import { packItems, ItemToPack, PartialStack, combinePartialStacks, maxAdditionalFit } from "@/lib/packing";
 import { cn } from "@/lib/utils";
+import type { Bundle } from "@workspace/api-client-react";
 
 interface LineItem {
   id: string;
@@ -38,6 +39,50 @@ const COLORS = [
   "#db2777", // pink-600
   "#ea580c", // orange-600
 ];
+
+function buildItemsToPack(lines: LineItem[], bundles: Bundle[], maxStackHeight: number): ItemToPack[] {
+  const items: ItemToPack[] = [];
+  const partials: PartialStack[] = [];
+
+  lines.forEach((line, index) => {
+    if (!line.bundleId || !line.pieces || line.pieces <= 0) return;
+
+    const bundle = bundles.find(b => b.id === line.bundleId);
+    if (!bundle) return;
+
+    const exactBundles = line.pieces / bundle.piecesPerBundle;
+    const wholeBundles = Math.floor(exactBundles);
+    const fraction = exactBundles - wholeBundles;
+    const color = COLORS[index % COLORS.length];
+
+    for (let i = 0; i < wholeBundles; i++) {
+      items.push({
+        id: `${line.id}-${i}`,
+        name: bundle.name,
+        width: bundle.widthMeters,
+        length: bundle.lengthMeters,
+        colorHex: color,
+        pieces: bundle.piecesPerBundle,
+      });
+    }
+
+    // Leftover fraction (e.g. half a fardo) goes into a shared pool so it
+    // can be stacked in the same footprint as another line's leftover.
+    if (fraction > 1e-9) {
+      partials.push({
+        id: `${line.id}-partial`,
+        name: bundle.name,
+        width: bundle.widthMeters,
+        length: bundle.lengthMeters,
+        colorHex: color,
+        fraction,
+        pieces: Math.round(fraction * bundle.piecesPerBundle),
+      });
+    }
+  });
+
+  return [...items, ...combinePartialStacks(partials, maxStackHeight)];
+}
 
 export default function Calculator() {
   const { data: trucks = [], isLoading: isLoadingTrucks } = useListTrucks();

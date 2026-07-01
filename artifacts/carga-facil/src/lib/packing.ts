@@ -69,6 +69,65 @@ export function packItems(truckWidth: number, truckLength: number, items: ItemTo
   };
 }
 
+/**
+ * Given items already placed on the truck bed (in the same left-to-right,
+ * wrap-to-next-row order used by packItems), figures out how many additional
+ * items of the given footprint (candidateWidth x candidateLength) could still
+ * be placed before running out of truck length. Used for the "fill with the
+ * max that fits in the remaining space" button on each line item.
+ */
+export function maxAdditionalFit(
+  truckWidth: number,
+  truckLength: number,
+  existingItems: ItemToPack[],
+  candidateWidth: number,
+  candidateLength: number
+): number {
+  if (candidateWidth <= 0 || candidateLength <= 0 || truckWidth <= 0 || truckLength <= 0) {
+    return 0;
+  }
+
+  let currentX = 0;
+  let currentY = 0;
+  let rowLength = 0;
+
+  for (const item of existingItems) {
+    if (currentX + item.width > truckWidth && currentX > 0) {
+      currentX = 0;
+      currentY += rowLength;
+      rowLength = 0;
+    }
+    currentX += item.width;
+    rowLength = Math.max(rowLength, item.length);
+  }
+
+  let count = 0;
+  const MAX_ITERATIONS = 100000;
+
+  while (count < MAX_ITERATIONS) {
+    let testX = currentX;
+    let testY = currentY;
+    let testRowLength = rowLength;
+
+    if (testX + candidateWidth > truckWidth && testX > 0) {
+      testX = 0;
+      testY += testRowLength;
+      testRowLength = 0;
+    }
+
+    if (testY + candidateLength > truckLength) {
+      break;
+    }
+
+    currentX = testX + candidateWidth;
+    currentY = testY;
+    rowLength = Math.max(testRowLength, candidateLength);
+    count++;
+  }
+
+  return count;
+}
+
 export interface PartialStack {
   id: string;
   name: string;
