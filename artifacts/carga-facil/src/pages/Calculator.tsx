@@ -114,49 +114,30 @@ export default function Calculator() {
     ));
   };
   
-  const itemsToPack = useMemo(() => {
-    const items: ItemToPack[] = [];
-    const partials: PartialStack[] = [];
+  const itemsToPack = useMemo(() => 
+    buildItemsToPack(lineItems, bundles, parseInt(maxStackHeight, 10)),
+  [lineItems, bundles, maxStackHeight]);
+  
+  const fillMaxForLine = (lineId: string) => {
+    const line = lineItems.find(l => l.id === lineId);
+    if (!line || !line.bundleId || !selectedTruck) return;
     
-    lineItems.forEach((line, index) => {
-      if (!line.bundleId || !line.pieces || line.pieces <= 0) return;
-      
-      const bundle = bundles.find(b => b.id === line.bundleId);
-      if (!bundle) return;
-      
-      const exactBundles = line.pieces / bundle.piecesPerBundle;
-      const wholeBundles = Math.floor(exactBundles);
-      const fraction = exactBundles - wholeBundles;
-      const color = COLORS[index % COLORS.length];
-      
-      for (let i = 0; i < wholeBundles; i++) {
-        items.push({
-          id: `${line.id}-${i}`,
-          name: bundle.name,
-          width: bundle.widthMeters,
-          length: bundle.lengthMeters,
-          colorHex: color,
-          pieces: bundle.piecesPerBundle,
-        });
-      }
-      
-      // Leftover fraction (e.g. half a fardo) goes into a shared pool so it
-      // can be stacked in the same footprint as another line's leftover.
-      if (fraction > 1e-9) {
-        partials.push({
-          id: `${line.id}-partial`,
-          name: bundle.name,
-          width: bundle.widthMeters,
-          length: bundle.lengthMeters,
-          colorHex: color,
-          fraction,
-          pieces: Math.round(fraction * bundle.piecesPerBundle),
-        });
-      }
-    });
+    const bundle = bundles.find(b => b.id === line.bundleId);
+    if (!bundle) return;
     
-    return [...items, ...combinePartialStacks(partials, parseInt(maxStackHeight, 10))];
-  }, [lineItems, bundles, maxStackHeight]);
+    const otherLines = lineItems.filter(l => l.id !== lineId);
+    const otherItems = buildItemsToPack(otherLines, bundles, parseInt(maxStackHeight, 10));
+    
+    const maxBundles = maxAdditionalFit(
+      selectedTruck.widthMeters,
+      selectedTruck.lengthMeters,
+      otherItems,
+      bundle.widthMeters,
+      bundle.lengthMeters
+    );
+    
+    updateLineItem(lineId, "pieces", maxBundles * bundle.piecesPerBundle);
+  };
   
   const packingResult = useMemo(() => {
     if (!selectedTruck) return null;
@@ -282,13 +263,26 @@ export default function Calculator() {
                       
                       <div className="space-y-2">
                         <Label>Quantidade (Peças)</Label>
-                        <Input 
-                          type="number" 
-                          min="0"
-                          value={item.pieces || ""} 
-                          onChange={(e) => updateLineItem(item.id, "pieces", parseInt(e.target.value) || 0)} 
-                          placeholder="Ex: 500"
-                        />
+                        <div className="flex gap-2">
+                          <Input 
+                            type="number" 
+                            min="0"
+                            value={item.pieces || ""} 
+                            onChange={(e) => updateLineItem(item.id, "pieces", parseInt(e.target.value) || 0)} 
+                            placeholder="Ex: 500"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="shrink-0"
+                            disabled={!selectedTruck || !item.bundleId}
+                            onClick={() => fillMaxForLine(item.id)}
+                            title="Preencher com o máximo que cabe no espaço restante do caminhão"
+                          >
+                            <Maximize2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
                     
