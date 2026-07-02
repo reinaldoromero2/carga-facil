@@ -20,7 +20,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2 } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, Printer } from "lucide-react";
 import { packItems, ItemToPack, PartialStack, combinePartialStacks, maxAdditionalFit } from "@/lib/packing";
 import { cn } from "@/lib/utils";
 import type { Bundle } from "@workspace/api-client-react";
@@ -202,10 +202,22 @@ export default function Calculator() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-display font-bold tracking-tight">Calculadora de Carga</h1>
-        <p className="text-muted-foreground mt-1">Planeje o carregamento do seu caminhão de forma rápida.</p>
+    <>
+    <div className="max-w-6xl mx-auto space-y-6 print:hidden">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-3xl font-display font-bold tracking-tight">Calculadora de Carga</h1>
+          <p className="text-muted-foreground mt-1">Planeje o carregamento do seu caminhão de forma rápida.</p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => window.print()}
+          disabled={!selectedTruck}
+          className="gap-2"
+        >
+          <Printer className="h-4 w-4" />
+          Exportar / Imprimir PDF
+        </Button>
       </div>
       
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -513,5 +525,108 @@ export default function Calculator() {
         </div>
       </div>
     </div>
+
+    <div className="hidden print:block bg-white text-black p-8">
+      <div className="mb-6 border-b-2 border-black pb-3">
+        <h1 className="text-2xl font-bold">Plano de Carga — Carga Fácil</h1>
+        <p className="text-sm mt-1">
+          Gerado em {new Date().toLocaleDateString("pt-BR")} às {new Date().toLocaleTimeString("pt-BR")}
+        </p>
+      </div>
+
+      {selectedTruck && packingResult ? (
+        <>
+          <div className="mb-6">
+            <h2 className="text-base font-bold uppercase tracking-wide mb-2">Caminhão</h2>
+            <table className="w-full border-collapse border border-black text-sm">
+              <tbody>
+                <tr>
+                  <td className="border border-black px-3 py-1.5 font-semibold w-1/3">Nome</td>
+                  <td className="border border-black px-3 py-1.5">{selectedTruck.name}</td>
+                </tr>
+                <tr>
+                  <td className="border border-black px-3 py-1.5 font-semibold">Dimensões</td>
+                  <td className="border border-black px-3 py-1.5">
+                    {selectedTruck.lengthMeters}m (comprimento) x {selectedTruck.widthMeters}m (largura)
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mb-6">
+            <h2 className="text-base font-bold uppercase tracking-wide mb-2">Itens</h2>
+            <table className="w-full border-collapse border border-black text-sm">
+              <thead>
+                <tr>
+                  <th className="border border-black px-3 py-1.5 text-left">Item</th>
+                  <th className="border border-black px-3 py-1.5 text-right">Peças</th>
+                  <th className="border border-black px-3 py-1.5 text-right">Fardos</th>
+                  <th className="border border-black px-3 py-1.5 text-right">Metros ocupados</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lineSummaries.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="border border-black px-3 py-1.5 text-center">
+                      Nenhum item adicionado.
+                    </td>
+                  </tr>
+                ) : (
+                  lineSummaries.map((summary) => {
+                    const line = lineItems.find((l) => l.id === summary.id);
+                    return (
+                      <tr key={summary.id}>
+                        <td className="border border-black px-3 py-1.5">{summary.name}</td>
+                        <td className="border border-black px-3 py-1.5 text-right">{line?.pieces ?? 0}</td>
+                        <td className="border border-black px-3 py-1.5 text-right">{summary.bundlesNeeded}</td>
+                        <td className="border border-black px-3 py-1.5 text-right">{summary.metersUsed.toFixed(2)}m</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div>
+            <h2 className="text-base font-bold uppercase tracking-wide mb-2">Resumo</h2>
+            <table className="w-full border-collapse border border-black text-sm">
+              <tbody>
+                <tr>
+                  <td className="border border-black px-3 py-1.5 font-semibold w-1/2">Comprimento utilizado</td>
+                  <td className="border border-black px-3 py-1.5 text-right">
+                    {packingResult.totalLength.toFixed(2)}m de {selectedTruck.lengthMeters}m
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-black px-3 py-1.5 font-semibold">Largura utilizada</td>
+                  <td className="border border-black px-3 py-1.5 text-right">
+                    {packingResult.maxWidth.toFixed(2)}m de {selectedTruck.widthMeters}m
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-black px-3 py-1.5 font-semibold">
+                    {spaceRemainingMeters !== null && spaceRemainingMeters < 0 ? "Excedente" : "Espaço restante"}
+                  </td>
+                  <td className="border border-black px-3 py-1.5 text-right">
+                    {spaceRemainingMeters !== null ? Math.abs(spaceRemainingMeters).toFixed(2) : "0.00"}m
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-black px-3 py-1.5 font-semibold">Status</td>
+                  <td className="border border-black px-3 py-1.5 text-right">
+                    {packingResult.overflow ? "Excede o limite do caminhão" : "Carga compatível"}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <p className="text-sm">Nenhum caminhão selecionado.</p>
+      )}
+    </div>
+    </>
   );
 }

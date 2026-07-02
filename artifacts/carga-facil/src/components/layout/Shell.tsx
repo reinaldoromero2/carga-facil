@@ -13,7 +13,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen w-full bg-background">
-      <aside className="w-64 border-r bg-sidebar flex-col hidden md:flex">
+      <aside className="w-64 border-r bg-sidebar flex-col hidden md:flex print:hidden">
         <div className="h-16 flex items-center px-6 border-b border-sidebar-border">
           <Truck className="h-6 w-6 text-sidebar-primary mr-3" />
           <span className="font-display font-bold text-lg text-sidebar-foreground tracking-tight">
