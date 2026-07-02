@@ -24,6 +24,7 @@ import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2 } from "lu
 import { packItems, ItemToPack, PartialStack, combinePartialStacks, maxAdditionalFit } from "@/lib/packing";
 import { cn } from "@/lib/utils";
 import type { Bundle } from "@workspace/api-client-react";
+import { Combobox } from "@/components/ui/combobox";
 
 interface LineItem {
   id: string;
@@ -187,22 +188,17 @@ export default function Calculator() {
               <CardTitle>1. Selecione o Caminhão</CardTitle>
             </CardHeader>
             <CardContent>
-              <Select value={selectedTruckId} onValueChange={setSelectedTruckId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Escolha um caminhão..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {trucks.length === 0 ? (
-                    <div className="p-2 text-sm text-muted-foreground text-center">Nenhum caminhão cadastrado</div>
-                  ) : (
-                    trucks.map(truck => (
-                      <SelectItem key={truck.id} value={truck.id.toString()}>
-                        {truck.name} ({truck.lengthMeters}m x {truck.widthMeters}m)
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
+              <Combobox
+                value={selectedTruckId}
+                onValueChange={setSelectedTruckId}
+                placeholder="Escolha um caminhão..."
+                searchPlaceholder="Buscar caminhão..."
+                emptyText="Nenhum caminhão encontrado."
+                options={trucks.map(truck => ({
+                  value: truck.id.toString(),
+                  label: `${truck.name} (${truck.lengthMeters}m x ${truck.widthMeters}m)`,
+                }))}
+              />
             </CardContent>
           </Card>
           
@@ -244,21 +240,17 @@ export default function Calculator() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label>Tipo de Fardo</Label>
-                        <Select 
-                          value={item.bundleId?.toString() || ""} 
+                        <Combobox
+                          value={item.bundleId?.toString() || ""}
                           onValueChange={(val) => updateLineItem(item.id, "bundleId", parseInt(val))}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Selecione..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {bundles.map(bundle => (
-                              <SelectItem key={bundle.id} value={bundle.id.toString()}>
-                                {bundle.name} ({bundle.piecesPerBundle} pçs/fardo)
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          placeholder="Selecione..."
+                          searchPlaceholder="Buscar fardo..."
+                          emptyText="Nenhum fardo encontrado."
+                          options={bundles.map(bundle => ({
+                            value: bundle.id.toString(),
+                            label: `${bundle.name} (${bundle.piecesPerBundle} pçs/fardo)`,
+                          }))}
+                        />
                       </div>
                       
                       <div className="space-y-2">
