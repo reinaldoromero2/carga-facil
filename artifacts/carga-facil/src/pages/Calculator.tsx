@@ -145,6 +145,33 @@ export default function Calculator() {
     return packItems(selectedTruck.widthMeters, selectedTruck.lengthMeters, itemsToPack);
   }, [selectedTruck, itemsToPack]);
   
+  const lineSummaries = useMemo(() => {
+    return lineItems
+      .map((line, index) => {
+        if (!line.bundleId || !line.pieces || line.pieces <= 0) return null;
+        const bundle = bundles.find(b => b.id === line.bundleId);
+        if (!bundle) return null;
+
+        const exactBundles = line.pieces / bundle.piecesPerBundle;
+        const bundlesNeeded = Math.ceil(exactBundles);
+        const metersUsed = exactBundles * bundle.lengthMeters;
+
+        return {
+          id: line.id,
+          name: bundle.name,
+          colorHex: COLORS[index % COLORS.length],
+          bundlesNeeded,
+          metersUsed,
+        };
+      })
+      .filter((summary): summary is NonNullable<typeof summary> => summary !== null);
+  }, [lineItems, bundles]);
+
+  const spaceRemainingMeters = useMemo(() => {
+    if (!selectedTruck || !packingResult) return null;
+    return selectedTruck.lengthMeters - packingResult.totalLength;
+  }, [selectedTruck, packingResult]);
+
   const stackedSlotsCount = useMemo(() => 
     itemsToPack.filter(item => (item.layers?.length ?? 0) > 1).length,
   [itemsToPack]);
@@ -361,81 +388,122 @@ export default function Calculator() {
                     </div>
                   )}
                   
-                  {/* Canvas Container */}
-                  <div className="flex-1 flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-lg border overflow-hidden p-4 relative min-h-[400px]">
-                    {/* The Truck Bed */}
-                    <div 
-                      className={cn(
-                        "relative bg-white dark:bg-slate-800 transition-all duration-500 shadow-sm border-2",
-                        packingResult.overflow ? "border-destructive" : "border-slate-300 dark:border-slate-600"
-                      )}
-                      style={{
-                        width: `${selectedTruck.widthMeters * scale}px`,
-                        height: `${selectedTruck.lengthMeters * scale}px`,
-                      }}
-                    >
-                      {/* Truck Cab Indicator (Decorative) */}
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 w-3/4 h-12 bg-slate-200 dark:bg-slate-700 rounded-t-xl border-t border-l border-r border-slate-300 dark:border-slate-600 -mb-px flex items-center justify-center">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Cabine</span>
-                      </div>
-                      
-                      {/* Packed Items */}
-                      {packingResult.packed.map((item) => {
-                        const isOverflowing = item.y + item.length > selectedTruck.lengthMeters || item.x + item.width > selectedTruck.widthMeters;
-                        const isStacked = (item.layers?.length ?? 0) > 1;
+                  {/* Canvas + External Legend */}
+                  <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-[400px]">
+                    {/* Canvas Container */}
+                    <div className="flex-1 flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-lg border overflow-hidden p-4 relative">
+                      {/* The Truck Bed */}
+                      <div 
+                        className={cn(
+                          "relative bg-white dark:bg-slate-800 transition-all duration-500 shadow-sm border-2",
+                          packingResult.overflow ? "border-destructive" : "border-slate-300 dark:border-slate-600"
+                        )}
+                        style={{
+                          width: `${selectedTruck.widthMeters * scale}px`,
+                          height: `${selectedTruck.lengthMeters * scale}px`,
+                        }}
+                      >
+                        {/* Truck Cab Indicator (Decorative) */}
+                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 w-3/4 h-12 bg-slate-200 dark:bg-slate-700 rounded-t-xl border-t border-l border-r border-slate-300 dark:border-slate-600 -mb-px flex items-center justify-center">
+                          <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Cabine</span>
+                        </div>
                         
-                        return (
-                          <div
-                            key={item.id}
-                            className={cn(
-                              "absolute shadow-sm transition-all duration-300 overflow-hidden flex flex-col",
-                              isStacked ? "border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10" : "border border-black/20",
-                              isOverflowing && !isStacked && "opacity-60 grayscale",
-                              isOverflowing && isStacked && "opacity-80"
-                            )}
-                            style={{
-                              left: `${item.x * scale}px`,
-                              top: `${item.y * scale}px`,
-                              width: `${item.width * scale}px`,
-                              height: `${item.length * scale}px`,
-                              backgroundColor: isStacked ? undefined : item.colorHex,
-                            }}
-                            title={
-                              isStacked
-                                ? item.layers!.map(l => `${l.name}: ${l.pieces} peças (empilhado, ${Math.round(l.fraction * 100)}% de fardo)`).join(" + ")
-                                : `${item.name}: ${item.pieces} peças`
-                            }
-                          >
-                            {isStacked && (
-                              <div className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-bold px-1 py-0.5 rounded-bl z-20 leading-none">
-                                ×{item.layers!.length}
-                              </div>
-                            )}
-                            {isStacked ? (
-                              item.layers!.map((layer, layerIndex) => (
-                                <div
-                                  key={layerIndex}
-                                  className={cn(
-                                    "flex-1 flex items-center justify-center relative",
-                                    layerIndex > 0 && "border-t-2 border-dashed border-white/60"
-                                  )}
-                                  style={{ backgroundColor: layer.colorHex }}
-                                >
-                                  <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                    {layer.pieces} pçs
+                        {/* Packed Items */}
+                        {packingResult.packed.map((item) => {
+                          const isOverflowing = item.y + item.length > selectedTruck.lengthMeters || item.x + item.width > selectedTruck.widthMeters;
+                          const isStacked = (item.layers?.length ?? 0) > 1;
+                          
+                          return (
+                            <div
+                              key={item.id}
+                              className={cn(
+                                "absolute shadow-sm transition-all duration-300 overflow-hidden flex flex-col",
+                                isStacked ? "border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10" : "border border-black/20",
+                                isOverflowing && !isStacked && "opacity-60 grayscale",
+                                isOverflowing && isStacked && "opacity-80"
+                              )}
+                              style={{
+                                left: `${item.x * scale}px`,
+                                top: `${item.y * scale}px`,
+                                width: `${item.width * scale}px`,
+                                height: `${item.length * scale}px`,
+                                backgroundColor: isStacked ? undefined : item.colorHex,
+                              }}
+                              title={
+                                isStacked
+                                  ? item.layers!.map(l => `${l.name}: ${l.pieces} peças (empilhado, ${Math.round(l.fraction * 100)}% de fardo)`).join(" + ")
+                                  : `${item.name}: ${item.pieces} peças`
+                              }
+                            >
+                              {isStacked && (
+                                <div className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-bold px-1 py-0.5 rounded-bl z-20 leading-none">
+                                  ×{item.layers!.length}
+                                </div>
+                              )}
+                              {isStacked ? (
+                                item.layers!.map((layer, layerIndex) => (
+                                  <div
+                                    key={layerIndex}
+                                    className={cn(
+                                      "flex-1 flex items-center justify-center relative",
+                                      layerIndex > 0 && "border-t-2 border-dashed border-white/60"
+                                    )}
+                                    style={{ backgroundColor: layer.colorHex }}
+                                  >
+                                    <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                      {layer.pieces} pçs
+                                    </span>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="flex-1 flex items-center justify-center">
+                                  <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                    {item.pieces} pçs
                                   </span>
                                 </div>
-                              ))
-                            ) : (
-                              <div className="flex-1 flex items-center justify-center">
-                                <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                  {item.pieces} pçs
-                                </span>
-                              </div>
-                            )}
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* External Legend: meters used per item + remaining space */}
+                    <div className="lg:w-56 shrink-0 space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Metros por item
+                      </h4>
+                      <div className="space-y-2">
+                        {lineSummaries.map((summary) => (
+                          <div
+                            key={summary.id}
+                            className="flex items-center justify-between gap-2 text-sm border rounded-md px-3 py-2 bg-white dark:bg-slate-800"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: summary.colorHex }}
+                              />
+                              <span className="truncate">{summary.name}</span>
+                            </div>
+                            <span className="font-semibold shrink-0">{summary.metersUsed.toFixed(2)}m</span>
                           </div>
-                        );
-                      })}
+                        ))}
+                      </div>
+
+                      {spaceRemainingMeters !== null && (
+                        <div
+                          className={cn(
+                            "flex items-center justify-between gap-2 text-sm rounded-md px-3 py-2 font-semibold",
+                            spaceRemainingMeters < 0
+                              ? "bg-destructive/10 text-destructive"
+                              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                          )}
+                        >
+                          <span>{spaceRemainingMeters < 0 ? "Excedente" : "Espaço restante"}</span>
+                          <span>{Math.abs(spaceRemainingMeters).toFixed(2)}m</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
