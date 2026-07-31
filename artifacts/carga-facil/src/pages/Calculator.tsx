@@ -154,18 +154,32 @@ export default function Calculator() {
 
         const exactBundles = line.pieces / bundle.piecesPerBundle;
         const bundlesNeeded = Math.ceil(exactBundles);
-        const metersUsed = exactBundles * bundle.lengthMeters;
+        const colorHex = COLORS[index % COLORS.length];
+
+        // Actual truck-length occupied = unique rows (y-positions) this item
+        // appears in × its bundle length. Side-by-side bundles share the same
+        // row, so we must not double-count them.
+        let metersUsed: number;
+        if (packingResult) {
+          const myItems = packingResult.packed.filter(p => p.colorHex === colorHex);
+          const uniqueRows = new Set(myItems.map(p => p.y));
+          metersUsed = uniqueRows.size * bundle.lengthMeters;
+        } else {
+          // Fallback before a truck is selected
+          const perRow = Math.max(1, Math.floor(1 / bundle.widthMeters)); // rough estimate
+          metersUsed = Math.ceil(bundlesNeeded / perRow) * bundle.lengthMeters;
+        }
 
         return {
           id: line.id,
           name: bundle.name,
-          colorHex: COLORS[index % COLORS.length],
+          colorHex,
           bundlesNeeded,
           metersUsed,
         };
       })
       .filter((summary): summary is NonNullable<typeof summary> => summary !== null);
-  }, [lineItems, bundles]);
+  }, [lineItems, bundles, packingResult]);
 
   const spaceRemainingMeters = useMemo(() => {
     if (!selectedTruck || !packingResult) return null;
