@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { 
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -33,9 +34,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Pencil, Trash2, Truck as TruckIcon } from "lucide-react";
+import { Plus, Pencil, Trash2, Truck as TruckIcon, FileSpreadsheet, Upload, CheckCircle2, XCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import * as XLSX from "xlsx";
 
 export default function Trucks() {
   const { toast } = useToast();
@@ -49,6 +51,14 @@ export default function Trucks() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+
+  // Excel import
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importResults, setImportResults] = useState<{
+    ok: { name: string }[];
+    errors: { row: number; name: string; reason: string }[];
+  } | null>(null);
   
   const [formData, setFormData] = useState({
     name: "",
@@ -135,16 +145,107 @@ export default function Trucks() {
     );
   };
 
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+
+    setIsImporting(true);
+    const ok: { name: string }[] = [];
+    const errors: { row: number; name: string; reason: string }[] = [];
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+      const dataRows = rows.filter((r) => r.some((c) => String(c).trim() !== ""));
+      const bodyRows = dataRows.slice(1); // skip header row
+
+      await Promise.all(
+        bodyRows.map(async (row, idx) => {
+          const rowNum = idx + 2;
+          const name = String(row[0] ?? "").trim();
+          const rawLen = String(row[1] ?? "").replace(",", ".");
+          const rawWid = String(row[2] ?? "").replace(",", ".");
+
+          if (!name) {
+            errors.push({ row: rowNum, name: `Linha ${rowNum}`, reason: "Nome vazio" });
+            return;
+          }
+          const lengthMeters = parseFloat(rawLen);
+          const widthMeters = parseFloat(rawWid);
+
+          if (isNaN(lengthMeters) || lengthMeters <= 0) {
+            errors.push({ row: rowNum, name, reason: "Comprimento inválido" });
+            return;
+          }
+          if (isNaN(widthMeters) || widthMeters <= 0) {
+            errors.push({ row: rowNum, name, reason: "Largura inválida" });
+            return;
+          }
+
+          try {
+            await new Promise<void>((resolve, reject) => {
+              createTruck.mutate(
+                { data: { name, lengthMeters, widthMeters } },
+                { onSuccess: () => resolve(), onError: () => reject() }
+              );
+            });
+            ok.push({ name });
+          } catch {
+            errors.push({ row: rowNum, name, reason: "Erro ao salvar no banco" });
+          }
+        })
+      );
+    } catch {
+      toast({ title: "Erro ao ler o arquivo Excel", variant: "destructive" });
+      setIsImporting(false);
+      return;
+    }
+
+    queryClient.invalidateQueries({ queryKey: getListTrucksQueryKey() });
+    setIsImporting(false);
+    setImportResults({ ok, errors });
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
+      {/* Hidden file input for Excel import */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.ods,.csv"
+        className="hidden"
+        onChange={handleImportFile}
+      />
+
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight">Caminhões</h1>
           <p className="text-muted-foreground mt-1">Gerencie a frota de veículos disponíveis.</p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="mr-2 h-4 w-4" /> Novo Caminhão
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isImporting}
+          >
+            {isImporting ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2" />
+                Importando...
+              </>
+            ) : (
+              <>
+                <FileSpreadsheet className="mr-2 h-4 w-4" /> Importar Excel
+              </>
+            )}
+          </Button>
+          <Button onClick={openCreate}>
+            <Plus className="mr-2 h-4 w-4" /> Novo Caminhão
+          </Button>
+        </div>
       </div>
       
       {isLoading ? (
@@ -269,6 +370,59 @@ export default function Trucks() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Import Results Dialog */}
+      <Dialog open={!!importResults} onOpenChange={() => setImportResults(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5" /> Resultado da Importação
+            </DialogTitle>
+            <DialogDescription>
+              {importResults && (
+                <>
+                  {importResults.ok.length} caminhão{importResults.ok.length !== 1 ? "ões" : ""} importado{importResults.ok.length !== 1 ? "s" : ""}
+                  {importResults.errors.length > 0 && `, ${importResults.errors.length} com erro`}.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          {importResults && (
+            <div className="space-y-4 max-h-80 overflow-y-auto pr-1">
+              {importResults.ok.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-primary uppercase tracking-wider">Importados com sucesso</p>
+                  {importResults.ok.map((item, i) => (
+                    <div key={i} className="flex items-center gap-2 text-sm py-1 border-b last:border-0">
+                      <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                      <span>{item.name}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {importResults.errors.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-destructive uppercase tracking-wider">Erros</p>
+                  {importResults.errors.map((err, i) => (
+                    <div key={i} className="flex items-start gap-2 text-sm py-1 border-b last:border-0">
+                      <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-medium">{err.name}</span>
+                        <span className="text-muted-foreground ml-2">— {err.reason}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="pt-2">
+            <Button onClick={() => setImportResults(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
