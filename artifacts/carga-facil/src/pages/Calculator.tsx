@@ -20,7 +20,7 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, Printer, RotateCcw } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, Printer, RotateCcw, Copy } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { packItems, ItemToPack, PartialStack, combinePartialStacks, maxAdditionalFit } from "@/lib/packing";
 import { cn } from "@/lib/utils";
@@ -706,14 +706,51 @@ export default function Calculator() {
                                        </div>
                                      </button>
                                    </div>
-                                   {hasOverride && (
+                                   {/* Duplicate & Delete actions */}
+                                   <div className="mt-2 pt-2 border-t flex flex-col gap-1">
                                      <button
-                                       onClick={(e) => { e.stopPropagation(); resetItemPosition(item.id); setOpenPopoverId(null); }}
-                                       className="mt-2 w-full text-xs text-muted-foreground hover:text-foreground text-center py-1.5 border-t transition-colors"
+                                       onClick={(e) => {
+                                         e.stopPropagation();
+                                         if (!lineItem) return;
+                                         setLineItems(prev => [
+                                           ...prev,
+                                           { id: crypto.randomUUID(), bundleId: lineItem.bundleId, pieces: lineItem.pieces }
+                                         ]);
+                                         setOpenPopoverId(null);
+                                       }}
+                                       className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm hover:bg-muted transition-colors text-left"
                                      >
-                                       ↺ Resetar posição deste fardo
+                                       <Copy className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                       <span>Duplicar fardo</span>
                                      </button>
-                                   )}
+                                     <button
+                                       onClick={(e) => {
+                                         e.stopPropagation();
+                                         if (!lineItem) return;
+                                         setLineItems(prev => prev.filter(l => l.id !== lineItem.id));
+                                         setPositionOverrides(prev => {
+                                           const next = { ...prev };
+                                           packingResultWithOverrides?.packed
+                                             .filter(p => p.lineItemId === lineItem.id)
+                                             .forEach(p => delete next[p.id]);
+                                           return next;
+                                         });
+                                         setOpenPopoverId(null);
+                                       }}
+                                       className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm hover:bg-destructive/10 text-destructive transition-colors text-left"
+                                     >
+                                       <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                       <span>Excluir fardo</span>
+                                     </button>
+                                     {hasOverride && (
+                                       <button
+                                         onClick={(e) => { e.stopPropagation(); resetItemPosition(item.id); setOpenPopoverId(null); }}
+                                         className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1.5 border-t mt-1 transition-colors"
+                                       >
+                                         ↺ Resetar posição deste fardo
+                                       </button>
+                                     )}
+                                   </div>
                                  </div>
                                )}
                              </React.Fragment>
