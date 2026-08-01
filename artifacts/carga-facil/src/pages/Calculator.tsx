@@ -120,6 +120,7 @@ export default function Calculator() {
     liveY: number;
   } | null>(null);
   const truckBedRef = useRef<HTMLDivElement>(null);
+  const justDraggedRef = useRef(false);
   
   const selectedTruck = useMemo(() => 
     trucks.find(t => t.id.toString() === selectedTruckId),
@@ -242,8 +243,8 @@ export default function Calculator() {
   // --- Drag handlers ---
   const handleItemMouseDown = useCallback((e: React.MouseEvent, item: { id: string; x: number; y: number }) => {
     if (e.button !== 0) return; // only left click
-    e.preventDefault();
-    e.stopPropagation();
+    e.preventDefault(); // prevent text selection during drag
+    justDraggedRef.current = false;
     const pos = positionOverrides[item.id] ?? { x: item.x, y: item.y };
     setDragging({
       itemId: item.id,
@@ -272,8 +273,11 @@ export default function Calculator() {
   const handleTruckMouseUp = useCallback(() => {
     if (!dragging) return;
     if (dragging.hasMoved) {
+      justDraggedRef.current = true;
       setPositionOverrides(prev => ({ ...prev, [dragging.itemId]: { x: dragging.liveX, y: dragging.liveY } }));
       setOpenPopoverId(null);
+      // Clear flag after click event has had a chance to fire
+      setTimeout(() => { justDraggedRef.current = false; }, 100);
     }
     setDragging(null);
   }, [dragging]);
@@ -619,7 +623,7 @@ export default function Calculator() {
                                key={item.id}
                                open={openPopoverId === item.id}
                                onOpenChange={(open) => {
-                                 if (dragging?.hasMoved) return; // skip if we just dragged
+                                 if (open && justDraggedRef.current) return; // ignore click after drag
                                  setOpenPopoverId(open ? item.id : null);
                                }}
                              >
