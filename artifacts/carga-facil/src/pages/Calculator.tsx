@@ -22,7 +22,7 @@ import {
   SelectValue 
 } from "@/components/ui/select";
 import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, ImageDown, RotateCcw, Copy } from "lucide-react";
-import html2canvas from "html2canvas";
+import { toPng } from "html-to-image";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { packItems, ItemToPack, PartialStack, combinePartialStacks, maxAdditionalFit } from "@/lib/packing";
 import { cn } from "@/lib/utils";
@@ -158,15 +158,13 @@ export default function Calculator() {
     if (!visualizationRef.current) return;
     setIsExporting(true);
     try {
-      const canvas = await html2canvas(visualizationRef.current, {
+      const dataUrl = await toPng(visualizationRef.current, {
         backgroundColor: "#ffffff",
-        scale: 2,
-        useCORS: true,
-        logging: false,
+        pixelRatio: 2,
       });
       const link = document.createElement("a");
       link.download = `carga-facil-${new Date().toISOString().slice(0, 10)}.png`;
-      link.href = canvas.toDataURL("image/png");
+      link.href = dataUrl;
       link.click();
     } finally {
       setIsExporting(false);
