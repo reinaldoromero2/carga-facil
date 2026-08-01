@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useCallback } from "react";
+import React, { useState, useMemo, useRef, useCallback } from "react";
 import { 
   useListTrucks, 
   useListBundles 
@@ -535,6 +535,7 @@ export default function Calculator() {
                         onMouseMove={handleTruckMouseMove}
                         onMouseUp={handleTruckMouseUp}
                         onMouseLeave={handleTruckMouseUp}
+                        onClick={() => setOpenPopoverId(null)}
                       >
                         {/* Truck Cab Indicator (Decorative) */}
                         <div className="absolute bottom-full left-1/2 -translate-x-1/2 w-3/4 h-12 bg-slate-200 dark:bg-slate-700 rounded-t-xl border-t border-l border-r border-slate-300 dark:border-slate-600 -mb-px flex items-center justify-center">
@@ -543,7 +544,6 @@ export default function Calculator() {
                         
                         {/* Packed Items */}
                          {packingResultWithOverrides!.packed.map((item) => {
-                           // Live position: use drag state if this item is being dragged
                            const isDraggingThis = dragging?.itemId === item.id;
                            const displayX = isDraggingThis ? dragging!.liveX : item.x;
                            const displayY = isDraggingThis ? dragging!.liveY : item.y;
@@ -553,137 +553,141 @@ export default function Calculator() {
                            const hasOverride = !!positionOverrides[item.id];
                            const lineItem = lineItems.find(l => l.id === item.lineItemId);
                            const bundle = lineItem ? bundles.find(b => b.id === lineItem.bundleId) : null;
+                           const isOpen = openPopoverId === item.id;
 
-                           const itemBox = (
-                             <div
-                               onMouseDown={(e) => handleItemMouseDown(e, item)}
-                               onDoubleClick={() => hasOverride && resetItemPosition(item.id)}
-                               className={cn(
-                                 'absolute overflow-hidden flex flex-col group/item',
-                                 isDraggingThis ? 'cursor-grabbing z-50 shadow-xl ring-2 ring-white ring-offset-1' : 'cursor-grab',
-                                 !isDraggingThis && 'shadow-sm',
-                                 !isDraggingThis && 'transition-[left,top] duration-150',
-                                 isStacked ? 'border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10' : 'border border-black/20',
-                                 isOverflowing && !isStacked && 'opacity-60 grayscale',
-                                 isOverflowing && isStacked && 'opacity-80',
-                                 !isDraggingThis && openPopoverId === item.id && 'ring-2 ring-white ring-offset-1 z-20'
-                               )}
-                               style={{
-                                 left: `${displayX * scale}px`,
-                                 top: `${displayY * scale}px`,
-                                 width: `${item.width * scale}px`,
-                                 height: `${item.length * scale}px`,
-                                 backgroundColor: isStacked ? undefined : item.colorHex,
-                               }}
-                             >
-                               {isStacked && (
-                                 <div className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-bold px-1 py-0.5 rounded-bl z-20 leading-none">
-                                   ×{item.layers!.length}
-                                 </div>
-                               )}
-                               {/* hover hint: shows rotate icon when no drag happening */}
-                               {!isDraggingThis && (
+                           // Orientation panel position: try right of item, clamp to truck width
+                           const panelLeft = Math.min(
+                             displayX * scale + item.width * scale + 6,
+                             selectedTruck.widthMeters * scale - 220
+                           );
+                           const panelTop = Math.max(0, displayY * scale);
+
+                           return (
+                             <React.Fragment key={item.id}>
+                               <div
+                                 onMouseDown={(e) => handleItemMouseDown(e, item)}
+                                 onDoubleClick={() => hasOverride && resetItemPosition(item.id)}
+                                 onClick={(e) => {
+                                   e.stopPropagation();
+                                   if (justDraggedRef.current) { justDraggedRef.current = false; return; }
+                                   if (!bundle) return;
+                                   setOpenPopoverId(prev => prev === item.id ? null : item.id);
+                                 }}
+                                 className={cn(
+                                   'absolute overflow-hidden flex flex-col group/item',
+                                   isDraggingThis ? 'cursor-grabbing z-50 shadow-xl' : 'cursor-pointer',
+                                   !isDraggingThis && 'shadow-sm',
+                                   !isDraggingThis && 'transition-[left,top] duration-150',
+                                   isStacked ? 'border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10' : 'border border-black/20',
+                                   isOverflowing && !isStacked && 'opacity-60 grayscale',
+                                   isOverflowing && isStacked && 'opacity-80',
+                                   isOpen && !isDraggingThis && 'ring-2 ring-white ring-offset-1 z-20'
+                                 )}
+                                 style={{
+                                   left: `${displayX * scale}px`,
+                                   top: `${displayY * scale}px`,
+                                   width: `${item.width * scale}px`,
+                                   height: `${item.length * scale}px`,
+                                   backgroundColor: isStacked ? undefined : item.colorHex,
+                                 }}
+                               >
+                                 {isStacked && (
+                                   <div className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-bold px-1 py-0.5 rounded-bl z-20 leading-none">
+                                     ×{item.layers!.length}
+                                   </div>
+                                 )}
                                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/item:opacity-100 transition-opacity z-30 pointer-events-none">
                                    <RotateCcw className="h-3 w-3 text-white drop-shadow-md" />
                                  </div>
-                               )}
-                               {/* override indicator */}
-                               {hasOverride && !isDraggingThis && (
-                                 <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-white/70 rounded-tr-sm z-20" title="Posição manual — dê duplo-clique para resetar" />
-                               )}
-                               {isStacked ? (
-                                 item.layers!.map((layer, layerIndex) => (
-                                   <div
-                                     key={layerIndex}
-                                     className={cn(
-                                       'flex-1 flex items-center justify-center relative',
-                                       layerIndex > 0 && 'border-t-2 border-dashed border-white/60'
-                                     )}
-                                     style={{ backgroundColor: layer.colorHex }}
-                                   >
-                                     <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                       {layer.pieces} pçs
+                                 {hasOverride && !isDraggingThis && (
+                                   <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-white/70 rounded-tr-sm z-20" />
+                                 )}
+                                 {isStacked ? (
+                                   item.layers!.map((layer, layerIndex) => (
+                                     <div
+                                       key={layerIndex}
+                                       className={cn(
+                                         'flex-1 flex items-center justify-center relative',
+                                         layerIndex > 0 && 'border-t-2 border-dashed border-white/60'
+                                       )}
+                                       style={{ backgroundColor: layer.colorHex }}
+                                     >
+                                       <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                         {layer.pieces} pçs
+                                       </span>
+                                     </div>
+                                   ))
+                                 ) : (
+                                   <div className="flex-1 flex items-center justify-center">
+                                     <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                       {item.pieces} pçs
                                      </span>
                                    </div>
-                                 ))
-                               ) : (
-                                 <div className="flex-1 flex items-center justify-center">
-                                   <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                     {item.pieces} pçs
-                                   </span>
+                                 )}
+                               </div>
+
+                               {/* Orientation panel — rendered as absolute div inside truck bed */}
+                               {isOpen && bundle && !isDraggingThis && (
+                                 <div
+                                   className="absolute z-50 bg-white dark:bg-slate-900 border border-border rounded-lg shadow-xl p-3 w-52"
+                                   style={{ left: `${panelLeft}px`, top: `${panelTop}px` }}
+                                   onMouseDown={(e) => e.stopPropagation()}
+                                   onClick={(e) => e.stopPropagation()}
+                                 >
+                                   <p className="text-xs font-semibold mb-2 text-muted-foreground uppercase tracking-wide">
+                                     {bundle.name} — Orientação
+                                   </p>
+                                   <div className="flex flex-col gap-2">
+                                     <button
+                                       onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [item.id]: false })); setOpenPopoverId(null); }}
+                                       className={cn(
+                                         'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
+                                         !isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
+                                       )}
+                                     >
+                                       <div
+                                         className="rounded-sm shrink-0 bg-current opacity-60"
+                                         style={{
+                                           width: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
+                                           height: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
+                                         }}
+                                       />
+                                       <div>
+                                         <div className="font-medium leading-tight">Comprimento na frente</div>
+                                         <div className="text-xs text-muted-foreground">{bundle.widthMeters}m × {bundle.lengthMeters}m</div>
+                                       </div>
+                                     </button>
+                                     <button
+                                       onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [item.id]: true })); setOpenPopoverId(null); }}
+                                       className={cn(
+                                         'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
+                                         isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
+                                       )}
+                                     >
+                                       <div
+                                         className="rounded-sm shrink-0 bg-current opacity-60"
+                                         style={{
+                                           width: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
+                                           height: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
+                                         }}
+                                       />
+                                       <div>
+                                         <div className="font-medium leading-tight">Largura na frente</div>
+                                         <div className="text-xs text-muted-foreground">{bundle.lengthMeters}m × {bundle.widthMeters}m</div>
+                                       </div>
+                                     </button>
+                                   </div>
+                                   {hasOverride && (
+                                     <button
+                                       onClick={(e) => { e.stopPropagation(); resetItemPosition(item.id); setOpenPopoverId(null); }}
+                                       className="mt-2 w-full text-xs text-muted-foreground hover:text-foreground text-center py-1.5 border-t transition-colors"
+                                     >
+                                       ↺ Resetar posição deste fardo
+                                     </button>
+                                   )}
                                  </div>
                                )}
-                             </div>
-                           );
-
-                           if (!bundle || isDraggingThis) return <div key={item.id}>{itemBox}</div>;
-
-                           return (
-                             <Popover
-                               key={item.id}
-                               open={openPopoverId === item.id}
-                               onOpenChange={(open) => {
-                                 if (open && justDraggedRef.current) return; // ignore click after drag
-                                 setOpenPopoverId(open ? item.id : null);
-                               }}
-                             >
-                               <PopoverTrigger asChild>
-                                 {itemBox}
-                               </PopoverTrigger>
-                               <PopoverContent className="w-60 p-3 z-50" side="right" align="start">
-                                 <p className="text-xs font-semibold mb-2 text-muted-foreground uppercase tracking-wide">
-                                   {bundle.name} — Orientação
-                                 </p>
-                                 <div className="flex flex-col gap-2">
-                                   <button
-                                     onClick={() => { setRotations(prev => ({ ...prev, [item.id]: false })); setOpenPopoverId(null); }}
-                                     className={cn(
-                                       'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
-                                       !isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
-                                     )}
-                                   >
-                                     <div
-                                       className="rounded-sm shrink-0 bg-current opacity-60"
-                                       style={{
-                                         width: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
-                                         height: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
-                                       }}
-                                     />
-                                     <div>
-                                       <div className="font-medium leading-tight">Comprimento na frente</div>
-                                       <div className="text-xs text-muted-foreground">{bundle.widthMeters}m × {bundle.lengthMeters}m</div>
-                                     </div>
-                                   </button>
-                                   <button
-                                     onClick={() => { setRotations(prev => ({ ...prev, [item.id]: true })); setOpenPopoverId(null); }}
-                                     className={cn(
-                                       'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
-                                       isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
-                                     )}
-                                   >
-                                     <div
-                                       className="rounded-sm shrink-0 bg-current opacity-60"
-                                       style={{
-                                         width: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
-                                         height: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
-                                       }}
-                                     />
-                                     <div>
-                                       <div className="font-medium leading-tight">Largura na frente</div>
-                                       <div className="text-xs text-muted-foreground">{bundle.lengthMeters}m × {bundle.widthMeters}m</div>
-                                     </div>
-                                   </button>
-                                 </div>
-                                 {hasOverride && (
-                                   <button
-                                     onClick={() => { resetItemPosition(item.id); setOpenPopoverId(null); }}
-                                     className="mt-3 w-full text-xs text-muted-foreground hover:text-foreground text-center py-1 border-t pt-2 transition-colors"
-                                   >
-                                     ↺ Resetar posição deste fardo
-                                   </button>
-                                 )}
-                               </PopoverContent>
-                             </Popover>
+                             </React.Fragment>
                            );
                          })}
                       </div>
