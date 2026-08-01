@@ -727,12 +727,19 @@ export default function Calculator() {
                                        onClick={(e) => {
                                          e.stopPropagation();
                                          if (!lineItem) return;
-                                         setLineItems(prev => prev.filter(l => l.id !== lineItem.id));
+                                         // Reduce this line item's pieces by the slot's count;
+                                         // remove the line item entirely if it reaches zero.
+                                         setLineItems(prev => prev
+                                           .map(l => l.id === lineItem.id
+                                             ? { ...l, pieces: l.pieces - item.pieces }
+                                             : l
+                                           )
+                                           .filter(l => l.pieces > 0)
+                                         );
+                                         // Clean up only this specific slot's position override
                                          setPositionOverrides(prev => {
                                            const next = { ...prev };
-                                           packingResultWithOverrides?.packed
-                                             .filter(p => p.lineItemId === lineItem.id)
-                                             .forEach(p => delete next[p.id]);
+                                           delete next[item.id];
                                            return next;
                                          });
                                          setOpenPopoverId(null);
