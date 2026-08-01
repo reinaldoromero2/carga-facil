@@ -21,7 +21,8 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, Printer, RotateCcw, Copy } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, ImageDown, RotateCcw, Copy } from "lucide-react";
+import html2canvas from "html2canvas";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { packItems, ItemToPack, PartialStack, combinePartialStacks, maxAdditionalFit } from "@/lib/packing";
 import { cn } from "@/lib/utils";
@@ -150,6 +151,27 @@ export default function Calculator() {
   } | null>(null);
   const truckBedRef = useRef<HTMLDivElement>(null);
   const justDraggedRef = useRef(false);
+  const visualizationRef = useRef<HTMLDivElement>(null);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const exportImage = useCallback(async () => {
+    if (!visualizationRef.current) return;
+    setIsExporting(true);
+    try {
+      const canvas = await html2canvas(visualizationRef.current, {
+        backgroundColor: "#ffffff",
+        scale: 2,
+        useCORS: true,
+        logging: false,
+      });
+      const link = document.createElement("a");
+      link.download = `carga-facil-${new Date().toISOString().slice(0, 10)}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    } finally {
+      setIsExporting(false);
+    }
+  }, []);
   
   const selectedTruck = useMemo(() => 
     trucks.find(t => t.id.toString() === selectedTruckId),
@@ -383,7 +405,7 @@ export default function Calculator() {
 
   return (
     <>
-    <div className="max-w-6xl mx-auto space-y-6 print:hidden">
+    <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-3xl font-display font-bold tracking-tight">Calculadora de Carga</h1>
@@ -400,12 +422,12 @@ export default function Calculator() {
           </Button>
           <Button
             variant="outline"
-            onClick={() => window.print()}
-            disabled={!selectedTruck}
+            onClick={exportImage}
+            disabled={!selectedTruck || !packingResult || isExporting}
             className="gap-2"
           >
-            <Printer className="h-4 w-4" />
-            Exportar / Imprimir PDF
+            <ImageDown className="h-4 w-4" />
+            {isExporting ? "Exportando…" : "Exportar imagem"}
           </Button>
         </div>
       </div>
@@ -543,7 +565,7 @@ export default function Calculator() {
         </div>
         
         <div className="lg:col-span-7">
-          <Card className="h-full flex flex-col">
+          <Card ref={visualizationRef} className="h-full flex flex-col">
             <CardHeader>
               <CardTitle>Visualização da Carga</CardTitle>
             </CardHeader>
@@ -872,107 +894,6 @@ export default function Calculator() {
       </div>
     </div>
 
-    <div className="hidden print:block bg-white text-black p-8">
-      <div className="mb-6 border-b-2 border-black pb-3">
-        <h1 className="text-2xl font-bold">Plano de Carga — Carga Fácil</h1>
-        <p className="text-sm mt-1">
-          Gerado em {new Date().toLocaleDateString("pt-BR")} às {new Date().toLocaleTimeString("pt-BR")}
-        </p>
-      </div>
-
-      {selectedTruck && packingResultWithOverrides ? (
-        <>
-          <div className="mb-6">
-            <h2 className="text-base font-bold uppercase tracking-wide mb-2">Caminhão</h2>
-            <table className="w-full border-collapse border border-black text-sm">
-              <tbody>
-                <tr>
-                  <td className="border border-black px-3 py-1.5 font-semibold w-1/3">Nome</td>
-                  <td className="border border-black px-3 py-1.5">{selectedTruck.name}</td>
-                </tr>
-                <tr>
-                  <td className="border border-black px-3 py-1.5 font-semibold">Dimensões</td>
-                  <td className="border border-black px-3 py-1.5">
-                    {selectedTruck.lengthMeters}m (comprimento) x {selectedTruck.widthMeters}m (largura)
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mb-6">
-            <h2 className="text-base font-bold uppercase tracking-wide mb-2">Itens</h2>
-            <table className="w-full border-collapse border border-black text-sm">
-              <thead>
-                <tr>
-                  <th className="border border-black px-3 py-1.5 text-left">Item</th>
-                  <th className="border border-black px-3 py-1.5 text-right">Peças</th>
-                  <th className="border border-black px-3 py-1.5 text-right">Fardos</th>
-                  <th className="border border-black px-3 py-1.5 text-right">Metros ocupados</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lineSummaries.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="border border-black px-3 py-1.5 text-center">
-                      Nenhum item adicionado.
-                    </td>
-                  </tr>
-                ) : (
-                  lineSummaries.map((summary) => {
-                    const line = lineItems.find((l) => l.id === summary.id);
-                    return (
-                      <tr key={summary.id}>
-                        <td className="border border-black px-3 py-1.5">{summary.name}</td>
-                        <td className="border border-black px-3 py-1.5 text-right">{line?.pieces ?? 0}</td>
-                        <td className="border border-black px-3 py-1.5 text-right">{summary.bundlesNeeded}</td>
-                        <td className="border border-black px-3 py-1.5 text-right">{summary.metersUsed.toFixed(2)}m</td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div>
-            <h2 className="text-base font-bold uppercase tracking-wide mb-2">Resumo</h2>
-            <table className="w-full border-collapse border border-black text-sm">
-              <tbody>
-                <tr>
-                  <td className="border border-black px-3 py-1.5 font-semibold w-1/2">Comprimento utilizado</td>
-                  <td className="border border-black px-3 py-1.5 text-right">
-                    {packingResultWithOverrides!.totalLength.toFixed(2)}m de {selectedTruck.lengthMeters}m
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-black px-3 py-1.5 font-semibold">Largura utilizada</td>
-                  <td className="border border-black px-3 py-1.5 text-right">
-                    {packingResultWithOverrides!.maxWidth.toFixed(2)}m de {selectedTruck.widthMeters}m
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-black px-3 py-1.5 font-semibold">
-                    {spaceRemainingMeters !== null && spaceRemainingMeters < 0 ? "Excedente" : "Espaço restante"}
-                  </td>
-                  <td className="border border-black px-3 py-1.5 text-right">
-                    {spaceRemainingMeters !== null ? Math.abs(spaceRemainingMeters).toFixed(2) : "0.00"}m
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-black px-3 py-1.5 font-semibold">Status</td>
-                  <td className="border border-black px-3 py-1.5 text-right">
-                    {packingResultWithOverrides!.overflow ? "Excede o limite do caminhão" : "Carga compatível"}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </>
-      ) : (
-        <p className="text-sm">Nenhum caminhão selecionado.</p>
-      )}
-    </div>
     </>
   );
 }
