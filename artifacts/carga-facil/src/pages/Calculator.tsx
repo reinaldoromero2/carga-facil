@@ -663,19 +663,29 @@ export default function Calculator() {
                          })}
                       </div>
 
-                      {/* Action panel — anchored to canvas area, never overlaps bundles */}
+                    </div>
+
+                    {/* Sidebar: action panel (when selected) + meters legend */}
+                    <div className="lg:w-56 shrink-0 space-y-3">
+
+                      {/* Action panel — shown when a bundle is clicked */}
                       {openBundle && openPackedItem && (
-                        <div
-                          className="absolute top-3 right-3 z-50 w-56 bg-white dark:bg-slate-900 border border-border rounded-lg shadow-xl p-3"
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <p className="text-xs font-semibold mb-2 text-muted-foreground uppercase tracking-wide">
-                            {openBundle.name} — Orientação
-                          </p>
+                        <div className="border border-border rounded-lg bg-white dark:bg-slate-900 p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate">
+                              {openBundle.name}
+                            </p>
+                            <button
+                              onClick={() => setOpenPopoverId(null)}
+                              className="text-muted-foreground hover:text-foreground transition-colors shrink-0 ml-1"
+                              aria-label="Fechar"
+                            >
+                              ✕
+                            </button>
+                          </div>
                           <div className="flex flex-col gap-2">
                             <button
-                              onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [openPackedItem.id]: false })); setOpenPopoverId(null); }}
+                              onClick={() => { setRotations(prev => ({ ...prev, [openPackedItem.id]: false })); setOpenPopoverId(null); }}
                               className={cn(
                                 'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
                                 !openIsRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
@@ -694,10 +704,10 @@ export default function Calculator() {
                               </div>
                             </button>
                             <button
-                              onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [openPackedItem.id]: true })); setOpenPopoverId(null); }}
+                              onClick={() => { setRotations(prev => ({ ...prev, [openPackedItem.id]: true })); setOpenPopoverId(null); }}
                               className={cn(
                                 'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
-                                openIsRotated ? 'border-primary bg-primary/10 text-primary font-semibond' : 'border-border hover:bg-muted'
+                                openIsRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
                               )}
                             >
                               <div
@@ -716,8 +726,7 @@ export default function Calculator() {
                           {/* Duplicate & Delete */}
                           <div className="mt-2 pt-2 border-t flex flex-col gap-1">
                             <button
-                              onClick={(e) => {
-                                e.stopPropagation();
+                              onClick={() => {
                                 if (!openLineItem) return;
                                 setLineItems(prev => [
                                   ...prev,
@@ -731,8 +740,7 @@ export default function Calculator() {
                               <span>Duplicar fardo</span>
                             </button>
                             <button
-                              onClick={(e) => {
-                                e.stopPropagation();
+                              onClick={() => {
                                 if (!openLineItem) return;
                                 setLineItems(prev => prev
                                   .map(l => l.id === openLineItem.id
@@ -755,7 +763,7 @@ export default function Calculator() {
                             </button>
                             {openHasOverride && (
                               <button
-                                onClick={(e) => { e.stopPropagation(); resetItemPosition(openPackedItem.id); setOpenPopoverId(null); }}
+                                onClick={() => { resetItemPosition(openPackedItem.id); setOpenPopoverId(null); }}
                                 className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1.5 border-t mt-1 transition-colors"
                               >
                                 ↺ Resetar posição deste fardo
@@ -764,10 +772,7 @@ export default function Calculator() {
                           </div>
                         </div>
                       )}
-                    </div>
 
-                    {/* External Legend: meters used per item + remaining space */}
-                    <div className="lg:w-56 shrink-0 space-y-2">
                       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         Metros por item
                       </h4>
