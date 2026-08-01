@@ -1,4 +1,5 @@
 {
+  "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm --filter @workspace/carga-facil run build",
   "outputDirectory": "artifacts/carga-facil/dist/public",
   "rewrites": [{ "source": "/((?!.*\\.).*)", "destination": "/index.html" }]
