@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback } from "react";
+import { useCalculatorState, LineItem } from "@/hooks/useCalculatorState";
 import { 
   useListTrucks, 
   useListBundles 
@@ -27,11 +28,6 @@ import { cn } from "@/lib/utils";
 import type { Bundle } from "@workspace/api-client-react";
 import { Combobox } from "@/components/ui/combobox";
 
-interface LineItem {
-  id: string;
-  bundleId: number | null;
-  pieces: number;
-}
 
 const COLORS = [
   "#2563eb", // blue-600
@@ -133,14 +129,15 @@ export default function Calculator() {
   const { data: trucks = [], isLoading: isLoadingTrucks } = useListTrucks();
   const { data: bundles = [], isLoading: isLoadingBundles } = useListBundles();
   
-  const [selectedTruckId, setSelectedTruckId] = useState<string>("");
-  const [lineItems, setLineItems] = useState<LineItem[]>([
-    { id: crypto.randomUUID(), bundleId: null, pieces: 0 }
-  ]);
-  const [maxStackHeight, setMaxStackHeight] = useState<string>("2");
-  const [rotations, setRotations] = useState<Record<string, boolean>>({});
+  const {
+    selectedTruckId, setSelectedTruckId,
+    lineItems, setLineItems,
+    maxStackHeight, setMaxStackHeight,
+    rotations, setRotations,
+    positionOverrides, setPositionOverrides,
+    clearState,
+  } = useCalculatorState();
   const [openPopoverId, setOpenPopoverId] = useState<string | null>(null);
-  const [positionOverrides, setPositionOverrides] = useState<Record<string, { x: number; y: number }>>({});
   const [dragging, setDragging] = useState<{
     itemId: string;
     startMouseX: number;
@@ -392,15 +389,25 @@ export default function Calculator() {
           <h1 className="text-3xl font-display font-bold tracking-tight">Calculadora de Carga</h1>
           <p className="text-muted-foreground mt-1">Planeje o carregamento do seu caminhão de forma rápida.</p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => window.print()}
-          disabled={!selectedTruck}
-          className="gap-2"
-        >
-          <Printer className="h-4 w-4" />
-          Exportar / Imprimir PDF
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            onClick={clearState}
+            className="gap-2 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+          >
+            <Trash2 className="h-4 w-4" />
+            Limpar
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => window.print()}
+            disabled={!selectedTruck}
+            className="gap-2"
+          >
+            <Printer className="h-4 w-4" />
+            Exportar / Imprimir PDF
+          </Button>
+        </div>
       </div>
       
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
