@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useCallback } from "react";
 import { 
   useListTrucks, 
   useListBundles 
@@ -108,6 +108,18 @@ export default function Calculator() {
   const [maxStackHeight, setMaxStackHeight] = useState<string>("2");
   const [rotations, setRotations] = useState<Record<string, boolean>>({});
   const [openPopoverId, setOpenPopoverId] = useState<string | null>(null);
+  const [positionOverrides, setPositionOverrides] = useState<Record<string, { x: number; y: number }>>({});
+  const [dragging, setDragging] = useState<{
+    itemId: string;
+    startMouseX: number;
+    startMouseY: number;
+    startItemX: number;
+    startItemY: number;
+    hasMoved: boolean;
+    liveX: number;
+    liveY: number;
+  } | null>(null);
+  const truckBedRef = useRef<HTMLDivElement>(null);
   
   const selectedTruck = useMemo(() => 
     trucks.find(t => t.id.toString() === selectedTruckId),
@@ -158,6 +170,19 @@ export default function Calculator() {
     if (!selectedTruck) return null;
     return packItems(selectedTruck.widthMeters, selectedTruck.lengthMeters, itemsToPack);
   }, [selectedTruck, itemsToPack]);
+
+  // Apply manual position overrides on top of auto-pack result
+  const packingResultWithOverrides = useMemo(() => {
+    if (!packingResult || !selectedTruck) return null;
+    const packed = packingResult.packed.map(item => {
+      const pos = positionOverrides[item.id];
+      return pos ? { ...item, x: pos.x, y: pos.y } : item;
+    });
+    const totalLength = packed.reduce((max, p) => Math.max(max, p.y + p.length), 0);
+    const maxWidth = packed.reduce((max, p) => Math.max(max, p.x + p.width), 0);
+    const overflow = totalLength > selectedTruck.lengthMeters || maxWidth > selectedTruck.widthMeters;
+    return { ...packingResult, packed, totalLength, maxWidth, overflow };
+  }, [packingResult, positionOverrides, selectedTruck]);
   
   const lineSummaries = useMemo(() => {
     return lineItems
@@ -174,8 +199,8 @@ export default function Calculator() {
         // appears in × its bundle length. Side-by-side bundles share the same
         // row, so we must not double-count them.
         let metersUsed: number;
-        if (packingResult) {
-          const myItems = packingResult.packed.filter(p => p.colorHex === colorHex);
+        if (packingResultWithOverrides) {
+          const myItems = packingResultWithOverrides.packed.filter(p => p.colorHex === colorHex);
           const uniqueRows = new Set(myItems.map(p => p.y));
           metersUsed = uniqueRows.size * bundle.lengthMeters;
         } else {
@@ -193,21 +218,13 @@ export default function Calculator() {
         };
       })
       .filter((summary): summary is NonNullable<typeof summary> => summary !== null);
-  }, [lineItems, bundles, packingResult]);
+  }, [lineItems, bundles, packingResultWithOverrides]);
 
   const spaceRemainingMeters = useMemo(() => {
-    if (!selectedTruck || !packingResult) return null;
-    return selectedTruck.lengthMeters - packingResult.totalLength;
-  }, [selectedTruck, packingResult]);
+    if (!selectedTruck || !packingResultWithOverrides) return null;
+    return selectedTruck.lengthMeters - packingResultWithOverrides.totalLength;
+  }, [selectedTruck, packingResultWithOverrides]);
 
-  const stackedSlotsCount = useMemo(() => 
-    itemsToPack.filter(item => (item.layers?.length ?? 0) > 1).length,
-  [itemsToPack]);
-  
-  const partialFardosCount = useMemo(() => 
-    itemsToPack.reduce((sum, item) => sum + (item.layers?.length ?? 0), 0),
-  [itemsToPack]);
-  
   const scale = useMemo(() => {
     if (!selectedTruck) return 1;
     // We want the truck drawing to fit within a certain container size
@@ -221,6 +238,64 @@ export default function Calculator() {
     return Math.min(scaleX, scaleY, 100); // Max scale 100px per meter
   }, [selectedTruck]);
 
+
+  // --- Drag handlers ---
+  const handleItemMouseDown = useCallback((e: React.MouseEvent, item: { id: string; x: number; y: number }) => {
+    if (e.button !== 0) return; // only left click
+    e.preventDefault();
+    e.stopPropagation();
+    const pos = positionOverrides[item.id] ?? { x: item.x, y: item.y };
+    setDragging({
+      itemId: item.id,
+      startMouseX: e.clientX,
+      startMouseY: e.clientY,
+      startItemX: pos.x,
+      startItemY: pos.y,
+      hasMoved: false,
+      liveX: pos.x,
+      liveY: pos.y,
+    });
+  }, [positionOverrides]);
+
+  const handleTruckMouseMove = useCallback((e: React.MouseEvent) => {
+    if (!dragging || !selectedTruck) return;
+    const dx = e.clientX - dragging.startMouseX;
+    const dy = e.clientY - dragging.startMouseY;
+    const item = packingResult?.packed.find(p => p.id === dragging.itemId);
+    if (!item) return;
+    const newX = Math.max(0, Math.min(selectedTruck.widthMeters - item.width, dragging.startItemX + dx / scale));
+    const newY = Math.max(0, Math.min(selectedTruck.lengthMeters - item.length, dragging.startItemY + dy / scale));
+    const hasMoved = dragging.hasMoved || Math.abs(dx) > 5 || Math.abs(dy) > 5;
+    setDragging(prev => prev ? { ...prev, hasMoved, liveX: newX, liveY: newY } : null);
+  }, [dragging, selectedTruck, packingResult, scale]);
+
+  const handleTruckMouseUp = useCallback(() => {
+    if (!dragging) return;
+    if (dragging.hasMoved) {
+      setPositionOverrides(prev => ({ ...prev, [dragging.itemId]: { x: dragging.liveX, y: dragging.liveY } }));
+      setOpenPopoverId(null);
+    }
+    setDragging(null);
+  }, [dragging]);
+
+  const resetItemPosition = useCallback((itemId: string) => {
+    setPositionOverrides(prev => { const next = { ...prev }; delete next[itemId]; return next; });
+  }, []);
+
+  const resetAllPositions = useCallback(() => {
+    setPositionOverrides({});
+  }, []);
+
+  const hasOverrides = Object.keys(positionOverrides).length > 0;
+
+  const stackedSlotsCount = useMemo(() => 
+    itemsToPack.filter(item => (item.layers?.length ?? 0) > 1).length,
+  [itemsToPack]);
+  
+  const partialFardosCount = useMemo(() => 
+    itemsToPack.reduce((sum, item) => sum + (item.layers?.length ?? 0), 0),
+  [itemsToPack]);
+  
   if (isLoadingTrucks || isLoadingBundles) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -403,7 +478,7 @@ export default function Calculator() {
                       ? "bg-destructive/10 text-destructive border border-destructive/20" 
                       : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
                   )}>
-                    {packingResult.overflow ? (
+                    {packingResultWithOverrides!.overflow ? (
                       <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
                     ) : (
                       <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5" />
@@ -432,16 +507,30 @@ export default function Calculator() {
                   <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-[400px]">
                     {/* Canvas Container */}
                     <div className="flex-1 flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-lg border overflow-hidden p-4 relative">
+                      {/* Reset positions button */}
+                      {hasOverrides && (
+                        <button
+                          onClick={resetAllPositions}
+                          className="absolute top-2 right-2 z-10 text-xs bg-white dark:bg-slate-800 border rounded-md px-2 py-1 shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-muted-foreground"
+                        >
+                          ↺ Resetar posições
+                        </button>
+                      )}
                       {/* The Truck Bed */}
-                      <div 
+                      <div
+                        ref={truckBedRef}
                         className={cn(
-                          "relative bg-white dark:bg-slate-800 transition-all duration-500 shadow-sm border-2",
-                          packingResult.overflow ? "border-destructive" : "border-slate-300 dark:border-slate-600"
+                          "relative bg-white dark:bg-slate-800 transition-all duration-500 shadow-sm border-2 select-none",
+                          packingResultWithOverrides!.overflow ? "border-destructive" : "border-slate-300 dark:border-slate-600",
+                          dragging?.hasMoved ? "cursor-grabbing" : ""
                         )}
                         style={{
                           width: `${selectedTruck.widthMeters * scale}px`,
                           height: `${selectedTruck.lengthMeters * scale}px`,
                         }}
+                        onMouseMove={handleTruckMouseMove}
+                        onMouseUp={handleTruckMouseUp}
+                        onMouseLeave={handleTruckMouseUp}
                       >
                         {/* Truck Cab Indicator (Decorative) */}
                         <div className="absolute bottom-full left-1/2 -translate-x-1/2 w-3/4 h-12 bg-slate-200 dark:bg-slate-700 rounded-t-xl border-t border-l border-r border-slate-300 dark:border-slate-600 -mb-px flex items-center justify-center">
@@ -449,25 +538,35 @@ export default function Calculator() {
                         </div>
                         
                         {/* Packed Items */}
-                         {packingResult.packed.map((item) => {
-                           const isOverflowing = item.y + item.length > selectedTruck.lengthMeters || item.x + item.width > selectedTruck.widthMeters;
+                         {packingResultWithOverrides!.packed.map((item) => {
+                           // Live position: use drag state if this item is being dragged
+                           const isDraggingThis = dragging?.itemId === item.id;
+                           const displayX = isDraggingThis ? dragging!.liveX : item.x;
+                           const displayY = isDraggingThis ? dragging!.liveY : item.y;
+                           const isOverflowing = displayY + item.length > selectedTruck.lengthMeters || displayX + item.width > selectedTruck.widthMeters;
                            const isStacked = (item.layers?.length ?? 0) > 1;
                            const isRotated = rotations[item.id] ?? false;
+                           const hasOverride = !!positionOverrides[item.id];
                            const lineItem = lineItems.find(l => l.id === item.lineItemId);
                            const bundle = lineItem ? bundles.find(b => b.id === lineItem.bundleId) : null;
 
                            const itemBox = (
                              <div
+                               onMouseDown={(e) => handleItemMouseDown(e, item)}
+                               onDoubleClick={() => hasOverride && resetItemPosition(item.id)}
                                className={cn(
-                                 'absolute shadow-sm transition-all duration-300 overflow-hidden flex flex-col cursor-pointer group/item',
+                                 'absolute overflow-hidden flex flex-col group/item',
+                                 isDraggingThis ? 'cursor-grabbing z-50 shadow-xl ring-2 ring-white ring-offset-1' : 'cursor-grab',
+                                 !isDraggingThis && 'shadow-sm',
+                                 !isDraggingThis && 'transition-[left,top] duration-150',
                                  isStacked ? 'border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10' : 'border border-black/20',
                                  isOverflowing && !isStacked && 'opacity-60 grayscale',
                                  isOverflowing && isStacked && 'opacity-80',
-                                 openPopoverId === item.id && 'ring-2 ring-white ring-offset-1 z-20'
+                                 !isDraggingThis && openPopoverId === item.id && 'ring-2 ring-white ring-offset-1 z-20'
                                )}
                                style={{
-                                 left: `${item.x * scale}px`,
-                                 top: `${item.y * scale}px`,
+                                 left: `${displayX * scale}px`,
+                                 top: `${displayY * scale}px`,
                                  width: `${item.width * scale}px`,
                                  height: `${item.length * scale}px`,
                                  backgroundColor: isStacked ? undefined : item.colorHex,
@@ -478,9 +577,16 @@ export default function Calculator() {
                                    ×{item.layers!.length}
                                  </div>
                                )}
-                               <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/item:opacity-100 transition-opacity z-30 pointer-events-none">
-                                 <RotateCcw className="h-3 w-3 text-white drop-shadow-md" />
-                               </div>
+                               {/* hover hint: shows rotate icon when no drag happening */}
+                               {!isDraggingThis && (
+                                 <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/item:opacity-100 transition-opacity z-30 pointer-events-none">
+                                   <RotateCcw className="h-3 w-3 text-white drop-shadow-md" />
+                                 </div>
+                               )}
+                               {/* override indicator */}
+                               {hasOverride && !isDraggingThis && (
+                                 <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-white/70 rounded-tr-sm z-20" title="Posição manual — dê duplo-clique para resetar" />
+                               )}
                                {isStacked ? (
                                  item.layers!.map((layer, layerIndex) => (
                                    <div
@@ -506,13 +612,16 @@ export default function Calculator() {
                              </div>
                            );
 
-                           if (!bundle) return <div key={item.id}>{itemBox}</div>;
+                           if (!bundle || isDraggingThis) return <div key={item.id}>{itemBox}</div>;
 
                            return (
                              <Popover
                                key={item.id}
                                open={openPopoverId === item.id}
-                               onOpenChange={(open) => setOpenPopoverId(open ? item.id : null)}
+                               onOpenChange={(open) => {
+                                 if (dragging?.hasMoved) return; // skip if we just dragged
+                                 setOpenPopoverId(open ? item.id : null);
+                               }}
                              >
                                <PopoverTrigger asChild>
                                  {itemBox}
@@ -561,6 +670,14 @@ export default function Calculator() {
                                      </div>
                                    </button>
                                  </div>
+                                 {hasOverride && (
+                                   <button
+                                     onClick={() => { resetItemPosition(item.id); setOpenPopoverId(null); }}
+                                     className="mt-3 w-full text-xs text-muted-foreground hover:text-foreground text-center py-1 border-t pt-2 transition-colors"
+                                   >
+                                     ↺ Resetar posição deste fardo
+                                   </button>
+                                 )}
                                </PopoverContent>
                              </Popover>
                            );
@@ -622,7 +739,7 @@ export default function Calculator() {
         </p>
       </div>
 
-      {selectedTruck && packingResult ? (
+      {selectedTruck && packingResultWithOverrides ? (
         <>
           <div className="mb-6">
             <h2 className="text-base font-bold uppercase tracking-wide mb-2">Caminhão</h2>
@@ -684,13 +801,13 @@ export default function Calculator() {
                 <tr>
                   <td className="border border-black px-3 py-1.5 font-semibold w-1/2">Comprimento utilizado</td>
                   <td className="border border-black px-3 py-1.5 text-right">
-                    {packingResult.totalLength.toFixed(2)}m de {selectedTruck.lengthMeters}m
+                    {packingResultWithOverrides!.totalLength.toFixed(2)}m de {selectedTruck.lengthMeters}m
                   </td>
                 </tr>
                 <tr>
                   <td className="border border-black px-3 py-1.5 font-semibold">Largura utilizada</td>
                   <td className="border border-black px-3 py-1.5 text-right">
-                    {packingResult.maxWidth.toFixed(2)}m de {selectedTruck.widthMeters}m
+                    {packingResultWithOverrides!.maxWidth.toFixed(2)}m de {selectedTruck.widthMeters}m
                   </td>
                 </tr>
                 <tr>
@@ -704,7 +821,7 @@ export default function Calculator() {
                 <tr>
                   <td className="border border-black px-3 py-1.5 font-semibold">Status</td>
                   <td className="border border-black px-3 py-1.5 text-right">
-                    {packingResult.overflow ? "Excede o limite do caminhão" : "Carga compatível"}
+                    {packingResultWithOverrides!.overflow ? "Excede o limite do caminhão" : "Carga compatível"}
                   </td>
                 </tr>
               </tbody>
