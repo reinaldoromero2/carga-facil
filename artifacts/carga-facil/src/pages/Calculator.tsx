@@ -321,6 +321,19 @@ export default function Calculator() {
 
   const hasOverrides = Object.keys(positionOverrides).length > 0;
 
+  // Computed data for the item action panel (rendered outside the truck bed)
+  const openPackedItem = openPopoverId
+    ? (packingResultWithOverrides?.packed.find(p => p.id === openPopoverId) ?? null)
+    : null;
+  const openLineItem = openPackedItem
+    ? (lineItems.find(l => l.id === openPackedItem.lineItemId) ?? null)
+    : null;
+  const openBundle = openLineItem
+    ? (bundles.find(b => b.id === openLineItem.bundleId) ?? null)
+    : null;
+  const openIsRotated = openPackedItem ? (rotations[openPackedItem.id] ?? false) : false;
+  const openHasOverride = openPackedItem ? !!positionOverrides[openPackedItem.id] : false;
+
   const stackedSlotsCount = useMemo(() => 
     itemsToPack.filter(item => (item.layers?.length ?? 0) > 1).length,
   [itemsToPack]);
@@ -582,27 +595,18 @@ export default function Calculator() {
                            const hasOverride = !!positionOverrides[item.id];
                            const lineItem = lineItems.find(l => l.id === item.lineItemId);
                            const bundle = lineItem ? bundles.find(b => b.id === lineItem.bundleId) : null;
-                           const isOpen = openPopoverId === item.id;
-
-                           // Orientation panel position: try right of item, clamp to truck width
-                           const panelLeft = Math.min(
-                             displayX * scale + item.width * scale + 6,
-                             selectedTruck.widthMeters * scale - 220
-                           );
-                           const panelTop = Math.max(0, displayY * scale);
-
                            return (
-                             <React.Fragment key={item.id}>
-                               <div
-                                 onMouseDown={(e) => handleItemMouseDown(e, item)}
-                                 onDoubleClick={() => hasOverride && resetItemPosition(item.id)}
-                                 onClick={(e) => {
-                                   e.stopPropagation();
-                                   if (justDraggedRef.current) { justDraggedRef.current = false; return; }
-                                   if (!bundle) return;
-                                   setOpenPopoverId(prev => prev === item.id ? null : item.id);
-                                 }}
-                                 className={cn(
+                             <div
+                               key={item.id}
+                               onMouseDown={(e) => handleItemMouseDown(e, item)}
+                               onDoubleClick={() => hasOverride && resetItemPosition(item.id)}
+                               onClick={(e) => {
+                                 e.stopPropagation();
+                                 if (justDraggedRef.current) { justDraggedRef.current = false; return; }
+                                 if (!bundle) return;
+                                 setOpenPopoverId(prev => prev === item.id ? null : item.id);
+                               }}
+                               className={cn(
                                    'absolute overflow-hidden flex flex-col group/item',
                                    isDraggingThis ? 'cursor-grabbing z-50 shadow-xl' : 'cursor-pointer',
                                    !isDraggingThis && 'shadow-sm',
@@ -610,7 +614,7 @@ export default function Calculator() {
                                    isStacked ? 'border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10' : 'border border-black/20',
                                    isOverflowing && !isStacked && 'opacity-60 grayscale',
                                    isOverflowing && isStacked && 'opacity-80',
-                                   isOpen && !isDraggingThis && 'ring-2 ring-white ring-offset-1 z-20'
+                                   openPopoverId === item.id && !isDraggingThis && 'ring-2 ring-white ring-offset-1 z-20'
                                  )}
                                  style={{
                                    left: `${displayX * scale}px`,
@@ -655,115 +659,111 @@ export default function Calculator() {
                                  )}
                                </div>
 
-                               {/* Orientation panel — rendered as absolute div inside truck bed */}
-                               {isOpen && bundle && !isDraggingThis && (
-                                 <div
-                                   className="absolute z-50 bg-white dark:bg-slate-900 border border-border rounded-lg shadow-xl p-3 w-52"
-                                   style={{ left: `${panelLeft}px`, top: `${panelTop}px` }}
-                                   onMouseDown={(e) => e.stopPropagation()}
-                                   onClick={(e) => e.stopPropagation()}
-                                 >
-                                   <p className="text-xs font-semibold mb-2 text-muted-foreground uppercase tracking-wide">
-                                     {bundle.name} — Orientação
-                                   </p>
-                                   <div className="flex flex-col gap-2">
-                                     <button
-                                       onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [item.id]: false })); setOpenPopoverId(null); }}
-                                       className={cn(
-                                         'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
-                                         !isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
-                                       )}
-                                     >
-                                       <div
-                                         className="rounded-sm shrink-0 bg-current opacity-60"
-                                         style={{
-                                           width: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
-                                           height: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
-                                         }}
-                                       />
-                                       <div>
-                                         <div className="font-medium leading-tight">Comprimento na frente</div>
-                                         <div className="text-xs text-muted-foreground">{bundle.widthMeters}m × {bundle.lengthMeters}m</div>
-                                       </div>
-                                     </button>
-                                     <button
-                                       onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [item.id]: true })); setOpenPopoverId(null); }}
-                                       className={cn(
-                                         'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
-                                         isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
-                                       )}
-                                     >
-                                       <div
-                                         className="rounded-sm shrink-0 bg-current opacity-60"
-                                         style={{
-                                           width: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
-                                           height: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
-                                         }}
-                                       />
-                                       <div>
-                                         <div className="font-medium leading-tight">Largura na frente</div>
-                                         <div className="text-xs text-muted-foreground">{bundle.lengthMeters}m × {bundle.widthMeters}m</div>
-                                       </div>
-                                     </button>
-                                   </div>
-                                   {/* Duplicate & Delete actions */}
-                                   <div className="mt-2 pt-2 border-t flex flex-col gap-1">
-                                     <button
-                                       onClick={(e) => {
-                                         e.stopPropagation();
-                                         if (!lineItem) return;
-                                         setLineItems(prev => [
-                                           ...prev,
-                                           { id: crypto.randomUUID(), bundleId: lineItem.bundleId, pieces: lineItem.pieces }
-                                         ]);
-                                         setOpenPopoverId(null);
-                                       }}
-                                       className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm hover:bg-muted transition-colors text-left"
-                                     >
-                                       <Copy className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                       <span>Duplicar fardo</span>
-                                     </button>
-                                     <button
-                                       onClick={(e) => {
-                                         e.stopPropagation();
-                                         if (!lineItem) return;
-                                         // Reduce this line item's pieces by the slot's count;
-                                         // remove the line item entirely if it reaches zero.
-                                         setLineItems(prev => prev
-                                           .map(l => l.id === lineItem.id
-                                             ? { ...l, pieces: l.pieces - item.pieces }
-                                             : l
-                                           )
-                                           .filter(l => l.pieces > 0)
-                                         );
-                                         // Clean up only this specific slot's position override
-                                         setPositionOverrides(prev => {
-                                           const next = { ...prev };
-                                           delete next[item.id];
-                                           return next;
-                                         });
-                                         setOpenPopoverId(null);
-                                       }}
-                                       className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm hover:bg-destructive/10 text-destructive transition-colors text-left"
-                                     >
-                                       <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                                       <span>Excluir fardo</span>
-                                     </button>
-                                     {hasOverride && (
-                                       <button
-                                         onClick={(e) => { e.stopPropagation(); resetItemPosition(item.id); setOpenPopoverId(null); }}
-                                         className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1.5 border-t mt-1 transition-colors"
-                                       >
-                                         ↺ Resetar posição deste fardo
-                                       </button>
-                                     )}
-                                   </div>
-                                 </div>
-                               )}
-                             </React.Fragment>
                            );
                          })}
                       </div>
+
+                      {/* Action panel — anchored to canvas area, never overlaps bundles */}
+                      {openBundle && openPackedItem && (
+                        <div
+                          className="absolute top-3 right-3 z-50 w-56 bg-white dark:bg-slate-900 border border-border rounded-lg shadow-xl p-3"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <p className="text-xs font-semibold mb-2 text-muted-foreground uppercase tracking-wide">
+                            {openBundle.name} — Orientação
+                          </p>
+                          <div className="flex flex-col gap-2">
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [openPackedItem.id]: false })); setOpenPopoverId(null); }}
+                              className={cn(
+                                'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
+                                !openIsRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
+                              )}
+                            >
+                              <div
+                                className="rounded-sm shrink-0 bg-current opacity-60"
+                                style={{
+                                  width: `${Math.min(28, Math.max(8, Math.round(openBundle.widthMeters * 20)))}px`,
+                                  height: `${Math.min(28, Math.max(8, Math.round(openBundle.lengthMeters * 20)))}px`,
+                                }}
+                              />
+                              <div>
+                                <div className="font-medium leading-tight">Comprimento na frente</div>
+                                <div className="text-xs text-muted-foreground">{openBundle.widthMeters}m × {openBundle.lengthMeters}m</div>
+                              </div>
+                            </button>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setRotations(prev => ({ ...prev, [openPackedItem.id]: true })); setOpenPopoverId(null); }}
+                              className={cn(
+                                'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
+                                openIsRotated ? 'border-primary bg-primary/10 text-primary font-semibond' : 'border-border hover:bg-muted'
+                              )}
+                            >
+                              <div
+                                className="rounded-sm shrink-0 bg-current opacity-60"
+                                style={{
+                                  width: `${Math.min(28, Math.max(8, Math.round(openBundle.lengthMeters * 20)))}px`,
+                                  height: `${Math.min(28, Math.max(8, Math.round(openBundle.widthMeters * 20)))}px`,
+                                }}
+                              />
+                              <div>
+                                <div className="font-medium leading-tight">Largura na frente</div>
+                                <div className="text-xs text-muted-foreground">{openBundle.lengthMeters}m × {openBundle.widthMeters}m</div>
+                              </div>
+                            </button>
+                          </div>
+                          {/* Duplicate & Delete */}
+                          <div className="mt-2 pt-2 border-t flex flex-col gap-1">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!openLineItem) return;
+                                setLineItems(prev => [
+                                  ...prev,
+                                  { id: crypto.randomUUID(), bundleId: openLineItem.bundleId, pieces: openLineItem.pieces }
+                                ]);
+                                setOpenPopoverId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm hover:bg-muted transition-colors text-left"
+                            >
+                              <Copy className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              <span>Duplicar fardo</span>
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!openLineItem) return;
+                                setLineItems(prev => prev
+                                  .map(l => l.id === openLineItem.id
+                                    ? { ...l, pieces: l.pieces - openPackedItem.pieces }
+                                    : l
+                                  )
+                                  .filter(l => l.pieces > 0)
+                                );
+                                setPositionOverrides(prev => {
+                                  const next = { ...prev };
+                                  delete next[openPackedItem.id];
+                                  return next;
+                                });
+                                setOpenPopoverId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm hover:bg-destructive/10 text-destructive transition-colors text-left"
+                            >
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                              <span>Excluir fardo</span>
+                            </button>
+                            {openHasOverride && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); resetItemPosition(openPackedItem.id); setOpenPopoverId(null); }}
+                                className="w-full text-xs text-muted-foreground hover:text-foreground text-center py-1.5 border-t mt-1 transition-colors"
+                              >
+                                ↺ Resetar posição deste fardo
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* External Legend: meters used per item + remaining space */}
