@@ -42,6 +42,29 @@ const COLORS = [
   "#ea580c", // orange-600
 ];
 
+/**
+ * Scans the truck for the first position where a rect of (w × h) fits
+ * without overlapping any of the occupied rectangles.
+ * Returns {x, y} in metres, or null if the truck is full.
+ */
+function findFreeSpot(
+  w: number, h: number,
+  truckW: number, truckH: number,
+  occupied: Array<{ x: number; y: number; width: number; length: number }>,
+  step = 0.05
+): { x: number; y: number } | null {
+  for (let y = 0; y + h <= truckH + 0.001; y = Math.round((y + step) * 1000) / 1000) {
+    for (let x = 0; x + w <= truckW + 0.001; x = Math.round((x + step) * 1000) / 1000) {
+      const cx = Math.min(x, truckW - w);
+      const cy = Math.min(y, truckH - h);
+      if (!occupied.some(o => rectsOverlap(cx, cy, w, h, o.x, o.y, o.width, o.length))) {
+        return { x: Math.round(cx * 100) / 100, y: Math.round(cy * 100) / 100 };
+      }
+    }
+  }
+  return null;
+}
+
 /** Returns true if rectangle A and B overlap (with optional small gap to avoid touching edges). */
 function rectsOverlap(
   ax: number, ay: number, aw: number, ah: number,
@@ -333,6 +356,17 @@ export default function Calculator() {
     : null;
   const openIsRotated = openPackedItem ? (rotations[openPackedItem.id] ?? false) : false;
   const openHasOverride = openPackedItem ? !!positionOverrides[openPackedItem.id] : false;
+
+  // Find a free spot for a duplicate of the selected bundle (null = truck is full)
+  const duplicateFreeSpot = useMemo(() => {
+    if (!openBundle || !openPackedItem || !selectedTruck || !packingResultWithOverrides) return null;
+    const w = openIsRotated ? openBundle.lengthMeters : openBundle.widthMeters;
+    const h = openIsRotated ? openBundle.widthMeters : openBundle.lengthMeters;
+    const occupied = packingResultWithOverrides.packed.map(p => ({
+      x: p.x, y: p.y, width: p.width, length: p.length,
+    }));
+    return findFreeSpot(w, h, selectedTruck.widthMeters, selectedTruck.lengthMeters, occupied);
+  }, [openBundle, openPackedItem, openIsRotated, selectedTruck, packingResultWithOverrides]);
 
   const stackedSlotsCount = useMemo(() => 
     itemsToPack.filter(item => (item.layers?.length ?? 0) > 1).length,
@@ -726,18 +760,32 @@ export default function Calculator() {
                           {/* Duplicate & Delete */}
                           <div className="mt-2 pt-2 border-t flex flex-col gap-1">
                             <button
+                              disabled={!duplicateFreeSpot}
                               onClick={() => {
-                                if (!openLineItem) return;
+                                if (!openLineItem || !duplicateFreeSpot) return;
+                                const newId = crypto.randomUUID();
+                                const newPackedId = `${newId}-0`;
                                 setLineItems(prev => [
                                   ...prev,
-                                  { id: crypto.randomUUID(), bundleId: openLineItem.bundleId, pieces: openLineItem.pieces }
+                                  { id: newId, bundleId: openLineItem.bundleId, pieces: openLineItem.pieces }
                                 ]);
+                                // Place the new item in the free spot immediately
+                                setPositionOverrides(prev => ({ ...prev, [newPackedId]: duplicateFreeSpot }));
+                                // Inherit the same rotation
+                                if (openIsRotated) {
+                                  setRotations(prev => ({ ...prev, [newPackedId]: true }));
+                                }
                                 setOpenPopoverId(null);
                               }}
-                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm hover:bg-muted transition-colors text-left"
+                              className={cn(
+                                "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm transition-colors text-left",
+                                duplicateFreeSpot
+                                  ? "hover:bg-muted"
+                                  : "opacity-40 cursor-not-allowed"
+                              )}
                             >
                               <Copy className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                              <span>Duplicar fardo</span>
+                              <span>{duplicateFreeSpot ? "Duplicar fardo" : "Sem espaço para duplicar"}</span>
                             </button>
                             <button
                               onClick={() => {
