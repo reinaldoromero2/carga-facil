@@ -20,7 +20,8 @@ import {
   SelectTrigger, 
   SelectValue 
 } from "@/components/ui/select";
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, Printer } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Layers, Maximize2, Printer, RotateCcw } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { packItems, ItemToPack, PartialStack, combinePartialStacks, maxAdditionalFit } from "@/lib/packing";
 import { cn } from "@/lib/utils";
 import type { Bundle } from "@workspace/api-client-react";
@@ -41,7 +42,12 @@ const COLORS = [
   "#ea580c", // orange-600
 ];
 
-function buildItemsToPack(lines: LineItem[], bundles: Bundle[], maxStackHeight: number): ItemToPack[] {
+function buildItemsToPack(
+  lines: LineItem[],
+  bundles: Bundle[],
+  maxStackHeight: number,
+  rotations: Record<string, boolean> = {}
+): ItemToPack[] {
   const items: ItemToPack[] = [];
   const partials: PartialStack[] = [];
 
@@ -57,11 +63,14 @@ function buildItemsToPack(lines: LineItem[], bundles: Bundle[], maxStackHeight: 
     const color = COLORS[index % COLORS.length];
 
     for (let i = 0; i < wholeBundles; i++) {
+      const itemId = `${line.id}-${i}`;
+      const isRotated = rotations[itemId] ?? false;
       items.push({
-        id: `${line.id}-${i}`,
+        id: itemId,
+        lineItemId: line.id,
         name: bundle.name,
-        width: bundle.widthMeters,
-        length: bundle.lengthMeters,
+        width: isRotated ? bundle.lengthMeters : bundle.widthMeters,
+        length: isRotated ? bundle.widthMeters : bundle.lengthMeters,
         colorHex: color,
         pieces: bundle.piecesPerBundle,
       });
@@ -70,11 +79,14 @@ function buildItemsToPack(lines: LineItem[], bundles: Bundle[], maxStackHeight: 
     // Leftover fraction (e.g. half a fardo) goes into a shared pool so it
     // can be stacked in the same footprint as another line's leftover.
     if (fraction > 1e-9) {
+      const partialId = `${line.id}-partial`;
+      const isRotated = rotations[partialId] ?? false;
       partials.push({
-        id: `${line.id}-partial`,
+        id: partialId,
+        lineItemId: line.id,
         name: bundle.name,
-        width: bundle.widthMeters,
-        length: bundle.lengthMeters,
+        width: isRotated ? bundle.lengthMeters : bundle.widthMeters,
+        length: isRotated ? bundle.widthMeters : bundle.lengthMeters,
         colorHex: color,
         fraction,
         pieces: Math.round(fraction * bundle.piecesPerBundle),
@@ -94,6 +106,8 @@ export default function Calculator() {
     { id: crypto.randomUUID(), bundleId: null, pieces: 0 }
   ]);
   const [maxStackHeight, setMaxStackHeight] = useState<string>("2");
+  const [rotations, setRotations] = useState<Record<string, boolean>>({});
+  const [openPopoverId, setOpenPopoverId] = useState<string | null>(null);
   
   const selectedTruck = useMemo(() => 
     trucks.find(t => t.id.toString() === selectedTruckId),
@@ -116,8 +130,8 @@ export default function Calculator() {
   };
   
   const itemsToPack = useMemo(() => 
-    buildItemsToPack(lineItems, bundles, parseInt(maxStackHeight, 10)),
-  [lineItems, bundles, maxStackHeight]);
+    buildItemsToPack(lineItems, bundles, parseInt(maxStackHeight, 10), rotations),
+  [lineItems, bundles, maxStackHeight, rotations]);
   
   const fillMaxForLine = (lineId: string) => {
     const line = lineItems.find(l => l.id === lineId);
@@ -435,62 +449,122 @@ export default function Calculator() {
                         </div>
                         
                         {/* Packed Items */}
-                        {packingResult.packed.map((item) => {
-                          const isOverflowing = item.y + item.length > selectedTruck.lengthMeters || item.x + item.width > selectedTruck.widthMeters;
-                          const isStacked = (item.layers?.length ?? 0) > 1;
-                          
-                          return (
-                            <div
-                              key={item.id}
-                              className={cn(
-                                "absolute shadow-sm transition-all duration-300 overflow-hidden flex flex-col",
-                                isStacked ? "border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10" : "border border-black/20",
-                                isOverflowing && !isStacked && "opacity-60 grayscale",
-                                isOverflowing && isStacked && "opacity-80"
-                              )}
-                              style={{
-                                left: `${item.x * scale}px`,
-                                top: `${item.y * scale}px`,
-                                width: `${item.width * scale}px`,
-                                height: `${item.length * scale}px`,
-                                backgroundColor: isStacked ? undefined : item.colorHex,
-                              }}
-                              title={
-                                isStacked
-                                  ? item.layers!.map(l => `${l.name}: ${l.pieces} peças (empilhado, ${Math.round(l.fraction * 100)}% de fardo)`).join(" + ")
-                                  : `${item.name}: ${item.pieces} peças`
-                              }
-                            >
-                              {isStacked && (
-                                <div className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-bold px-1 py-0.5 rounded-bl z-20 leading-none">
-                                  ×{item.layers!.length}
-                                </div>
-                              )}
-                              {isStacked ? (
-                                item.layers!.map((layer, layerIndex) => (
-                                  <div
-                                    key={layerIndex}
-                                    className={cn(
-                                      "flex-1 flex items-center justify-center relative",
-                                      layerIndex > 0 && "border-t-2 border-dashed border-white/60"
-                                    )}
-                                    style={{ backgroundColor: layer.colorHex }}
-                                  >
-                                    <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                      {layer.pieces} pçs
-                                    </span>
-                                  </div>
-                                ))
-                              ) : (
-                                <div className="flex-1 flex items-center justify-center">
-                                  <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
-                                    {item.pieces} pçs
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                         {packingResult.packed.map((item) => {
+                           const isOverflowing = item.y + item.length > selectedTruck.lengthMeters || item.x + item.width > selectedTruck.widthMeters;
+                           const isStacked = (item.layers?.length ?? 0) > 1;
+                           const isRotated = rotations[item.id] ?? false;
+                           const lineItem = lineItems.find(l => l.id === item.lineItemId);
+                           const bundle = lineItem ? bundles.find(b => b.id === lineItem.bundleId) : null;
+
+                           const itemBox = (
+                             <div
+                               className={cn(
+                                 'absolute shadow-sm transition-all duration-300 overflow-hidden flex flex-col cursor-pointer group/item',
+                                 isStacked ? 'border-[3px] border-dashed border-amber-500 ring-2 ring-amber-400/50 z-10' : 'border border-black/20',
+                                 isOverflowing && !isStacked && 'opacity-60 grayscale',
+                                 isOverflowing && isStacked && 'opacity-80',
+                                 openPopoverId === item.id && 'ring-2 ring-white ring-offset-1 z-20'
+                               )}
+                               style={{
+                                 left: `${item.x * scale}px`,
+                                 top: `${item.y * scale}px`,
+                                 width: `${item.width * scale}px`,
+                                 height: `${item.length * scale}px`,
+                                 backgroundColor: isStacked ? undefined : item.colorHex,
+                               }}
+                             >
+                               {isStacked && (
+                                 <div className="absolute top-0 right-0 bg-amber-500 text-white text-[8px] font-bold px-1 py-0.5 rounded-bl z-20 leading-none">
+                                   ×{item.layers!.length}
+                                 </div>
+                               )}
+                               <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/item:opacity-100 transition-opacity z-30 pointer-events-none">
+                                 <RotateCcw className="h-3 w-3 text-white drop-shadow-md" />
+                               </div>
+                               {isStacked ? (
+                                 item.layers!.map((layer, layerIndex) => (
+                                   <div
+                                     key={layerIndex}
+                                     className={cn(
+                                       'flex-1 flex items-center justify-center relative',
+                                       layerIndex > 0 && 'border-t-2 border-dashed border-white/60'
+                                     )}
+                                     style={{ backgroundColor: layer.colorHex }}
+                                   >
+                                     <span className="text-[9px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                       {layer.pieces} pçs
+                                     </span>
+                                   </div>
+                                 ))
+                               ) : (
+                                 <div className="flex-1 flex items-center justify-center">
+                                   <span className="text-[10px] font-bold text-white/90 drop-shadow-md truncate px-1">
+                                     {item.pieces} pçs
+                                   </span>
+                                 </div>
+                               )}
+                             </div>
+                           );
+
+                           if (!bundle) return <div key={item.id}>{itemBox}</div>;
+
+                           return (
+                             <Popover
+                               key={item.id}
+                               open={openPopoverId === item.id}
+                               onOpenChange={(open) => setOpenPopoverId(open ? item.id : null)}
+                             >
+                               <PopoverTrigger asChild>
+                                 {itemBox}
+                               </PopoverTrigger>
+                               <PopoverContent className="w-60 p-3 z-50" side="right" align="start">
+                                 <p className="text-xs font-semibold mb-2 text-muted-foreground uppercase tracking-wide">
+                                   {bundle.name} — Orientação
+                                 </p>
+                                 <div className="flex flex-col gap-2">
+                                   <button
+                                     onClick={() => { setRotations(prev => ({ ...prev, [item.id]: false })); setOpenPopoverId(null); }}
+                                     className={cn(
+                                       'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
+                                       !isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
+                                     )}
+                                   >
+                                     <div
+                                       className="rounded-sm shrink-0 bg-current opacity-60"
+                                       style={{
+                                         width: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
+                                         height: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
+                                       }}
+                                     />
+                                     <div>
+                                       <div className="font-medium leading-tight">Comprimento na frente</div>
+                                       <div className="text-xs text-muted-foreground">{bundle.widthMeters}m × {bundle.lengthMeters}m</div>
+                                     </div>
+                                   </button>
+                                   <button
+                                     onClick={() => { setRotations(prev => ({ ...prev, [item.id]: true })); setOpenPopoverId(null); }}
+                                     className={cn(
+                                       'flex items-center gap-3 p-2 rounded-md border text-left text-sm transition-colors',
+                                       isRotated ? 'border-primary bg-primary/10 text-primary font-semibold' : 'border-border hover:bg-muted'
+                                     )}
+                                   >
+                                     <div
+                                       className="rounded-sm shrink-0 bg-current opacity-60"
+                                       style={{
+                                         width: `${Math.min(28, Math.max(8, Math.round(bundle.lengthMeters * 20)))}px`,
+                                         height: `${Math.min(28, Math.max(8, Math.round(bundle.widthMeters * 20)))}px`,
+                                       }}
+                                     />
+                                     <div>
+                                       <div className="font-medium leading-tight">Largura na frente</div>
+                                       <div className="text-xs text-muted-foreground">{bundle.lengthMeters}m × {bundle.widthMeters}m</div>
+                                     </div>
+                                   </button>
+                                 </div>
+                               </PopoverContent>
+                             </Popover>
+                           );
+                         })}
                       </div>
                     </div>
 

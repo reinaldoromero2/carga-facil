@@ -7,6 +7,7 @@ export interface ItemLayer {
 
 export interface ItemToPack {
   id: string;
+  lineItemId: string;
   width: number;
   length: number;
   name: string;
@@ -17,6 +18,7 @@ export interface ItemToPack {
 
 export interface PackedItem {
   id: string;
+  lineItemId: string;
   x: number;
   y: number;
   width: number;
@@ -130,6 +132,7 @@ export function maxAdditionalFit(
 
 export interface PartialStack {
   id: string;
+  lineItemId: string;
   name: string;
   colorHex: string;
   width: number;
@@ -158,6 +161,7 @@ export function combinePartialStacks(partials: PartialStack[], maxStackHeight: n
       const first = group[0];
       combined.push({
         id: first.id,
+        lineItemId: first.lineItemId,
         name: first.name,
         width: first.width,
         length: first.length,
@@ -168,6 +172,7 @@ export function combinePartialStacks(partials: PartialStack[], maxStackHeight: n
     } else {
       combined.push({
         id: group.map(g => g.id).join("+"),
+        lineItemId: group[0].lineItemId,
         name: group.map(g => g.name).join(" + "),
         width: Math.max(...group.map(g => g.width)),
         length: Math.max(...group.map(g => g.length)),
