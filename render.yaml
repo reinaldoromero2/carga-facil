@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: carga-facil-api
+    name: carga-facil
     env: node
     plan: free
     region: oregon
