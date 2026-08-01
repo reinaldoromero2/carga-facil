@@ -42,6 +42,15 @@ const COLORS = [
   "#ea580c", // orange-600
 ];
 
+/** Returns true if rectangle A and B overlap (with optional small gap to avoid touching edges). */
+function rectsOverlap(
+  ax: number, ay: number, aw: number, ah: number,
+  bx: number, by: number, bw: number, bh: number,
+  gap = 0.001
+): boolean {
+  return ax + gap < bx + bw && ax + aw - gap > bx && ay + gap < by + bh && ay + ah - gap > by;
+}
+
 function buildItemsToPack(
   lines: LineItem[],
   bundles: Bundle[],
@@ -259,16 +268,36 @@ export default function Calculator() {
   }, [positionOverrides]);
 
   const handleTruckMouseMove = useCallback((e: React.MouseEvent) => {
-    if (!dragging || !selectedTruck) return;
+    if (!dragging || !selectedTruck || !packingResultWithOverrides) return;
     const dx = e.clientX - dragging.startMouseX;
     const dy = e.clientY - dragging.startMouseY;
-    const item = packingResult?.packed.find(p => p.id === dragging.itemId);
+    const item = packingResultWithOverrides.packed.find(p => p.id === dragging.itemId);
     if (!item) return;
-    const newX = Math.max(0, Math.min(selectedTruck.widthMeters - item.width, dragging.startItemX + dx / scale));
-    const newY = Math.max(0, Math.min(selectedTruck.lengthMeters - item.length, dragging.startItemY + dy / scale));
+
+    // Candidate position clamped to truck bounds
+    const rawX = Math.max(0, Math.min(selectedTruck.widthMeters - item.width, dragging.startItemX + dx / scale));
+    const rawY = Math.max(0, Math.min(selectedTruck.lengthMeters - item.length, dragging.startItemY + dy / scale));
+
+    // Other items' current positions (excluding the one being dragged)
+    const others = packingResultWithOverrides.packed.filter(p => p.id !== dragging.itemId);
+
+    const collides = (tx: number, ty: number) =>
+      others.some(o => rectsOverlap(tx, ty, item.width, item.length, o.x, o.y, o.width, o.length));
+
+    // Try full move → slide along X → slide along Y → stay
+    let finalX = dragging.liveX;
+    let finalY = dragging.liveY;
+    if (!collides(rawX, rawY)) {
+      finalX = rawX; finalY = rawY;
+    } else if (!collides(rawX, dragging.liveY)) {
+      finalX = rawX;
+    } else if (!collides(dragging.liveX, rawY)) {
+      finalY = rawY;
+    }
+
     const hasMoved = dragging.hasMoved || Math.abs(dx) > 5 || Math.abs(dy) > 5;
-    setDragging(prev => prev ? { ...prev, hasMoved, liveX: newX, liveY: newY } : null);
-  }, [dragging, selectedTruck, packingResult, scale]);
+    setDragging(prev => prev ? { ...prev, hasMoved, liveX: finalX, liveY: finalY } : null);
+  }, [dragging, selectedTruck, packingResultWithOverrides, scale]);
 
   const handleTruckMouseUp = useCallback(() => {
     if (!dragging) return;
