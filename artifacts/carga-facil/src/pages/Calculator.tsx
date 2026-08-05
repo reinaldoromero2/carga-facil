@@ -318,24 +318,9 @@ export default function Calculator() {
     const rawX = Math.max(0, Math.min(selectedTruck.widthMeters - item.width, dragging.startItemX + dx / scale));
     const rawY = Math.max(0, Math.min(selectedTruck.lengthMeters - item.length, dragging.startItemY + dy / scale));
 
-    // Other items' current positions (excluding the one being dragged)
-    const others = packingResultWithOverrides.packed.filter(p => p.id !== dragging.itemId);
-
-    const collides = (tx: number, ty: number) =>
-      others.some(o => rectsOverlap(tx, ty, item.width, item.length, o.x, o.y, o.width, o.length));
-
-    // Try full move → slide along X → slide along Y → stay
-    let finalX = dragging.liveX;
-    let finalY = dragging.liveY;
-    if (!collides(rawX, rawY)) {
-      finalX = rawX; finalY = rawY;
-    } else if (!collides(rawX, dragging.liveY)) {
-      finalX = rawX;
-    } else if (!collides(dragging.liveX, rawY)) {
-      finalY = rawY;
-    }
-
     const hasMoved = dragging.hasMoved || Math.abs(dx) > 5 || Math.abs(dy) > 5;
+    const finalX = rawX;
+    const finalY = rawY;
     setDragging(prev => prev ? { ...prev, hasMoved, liveX: finalX, liveY: finalY } : null);
   }, [dragging, selectedTruck, packingResultWithOverrides, scale]);
 
