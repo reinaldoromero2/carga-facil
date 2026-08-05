@@ -779,7 +779,7 @@ export default function Calculator() {
                                 const newPackedId = `${newId}-0`;
                                 setLineItems(prev => [
                                   ...prev,
-                                  { id: newId, bundleId: openLineItem.bundleId, pieces: openLineItem.pieces }
+                                  { id: newId, bundleId: openLineItem.bundleId, pieces: openPackedItem.pieces }
                                 ]);
                                 // Place the new item in the free spot immediately
                                 setPositionOverrides(prev => ({ ...prev, [newPackedId]: duplicateFreeSpot }));
