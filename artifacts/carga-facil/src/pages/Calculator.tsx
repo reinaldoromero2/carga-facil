@@ -774,18 +774,21 @@ export default function Calculator() {
                             <button
                               disabled={!duplicateFreeSpot}
                               onClick={() => {
-                                if (!openLineItem || !duplicateFreeSpot) return;
-                                const newId = crypto.randomUUID();
-                                const newPackedId = `${newId}-0`;
-                                setLineItems(prev => [
-                                  ...prev,
-                                  { id: newId, bundleId: openLineItem.bundleId, pieces: openPackedItem.pieces }
-                                ]);
-                                // Place the new item in the free spot immediately
-                                setPositionOverrides(prev => ({ ...prev, [newPackedId]: duplicateFreeSpot }));
+                                if (!openLineItem || !openBundle || !duplicateFreeSpot) return;
+                                // Predict the new slot's ID: next whole-bundle index for this line
+                                const currentWholes = Math.floor(openLineItem.pieces / openBundle.piecesPerBundle);
+                                const newSlotId = `${openLineItem.id}-${currentWholes}`;
+                                // Increase pieces of the existing line (no new row, same color)
+                                setLineItems(prev => prev.map(l =>
+                                  l.id === openLineItem.id
+                                    ? { ...l, pieces: l.pieces + openBundle.piecesPerBundle }
+                                    : l
+                                ));
+                                // Place the new slot in the free spot
+                                setPositionOverrides(prev => ({ ...prev, [newSlotId]: duplicateFreeSpot }));
                                 // Inherit the same rotation
                                 if (openIsRotated) {
-                                  setRotations(prev => ({ ...prev, [newPackedId]: true }));
+                                  setRotations(prev => ({ ...prev, [newSlotId]: true }));
                                 }
                                 setOpenPopoverId(null);
                               }}
