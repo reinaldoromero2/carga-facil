@@ -44,11 +44,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
           })}
         </div>
         
-        <div className="p-4 border-t border-sidebar-border">
+        <div className="p-4 border-t border-sidebar-border space-y-1">
           <div className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:text-sidebar-foreground cursor-pointer">
             <LogOut className="h-4 w-4" />
             Sair
           </div>
+          <p className="px-3 py-1 text-xs text-sidebar-foreground/40 select-none pointer-events-none">
+            By: Reinaldo Romero
+          </p>
         </div>
       </aside>
       
