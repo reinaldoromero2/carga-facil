@@ -9,7 +9,14 @@ import Calculator from "@/pages/Calculator";
 import Trucks from "@/pages/Trucks";
 import Bundles from "@/pages/Bundles";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      retryDelay: 1000,
+    },
+  },
+});
 
 function Router() {
   return (

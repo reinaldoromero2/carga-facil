@@ -127,8 +127,8 @@ function buildItemsToPack(
 }
 
 export default function Calculator() {
-  const { data: trucks = [], isLoading: isLoadingTrucks } = useListTrucks();
-  const { data: bundles = [], isLoading: isLoadingBundles } = useListBundles();
+  const { data: trucks = [], isLoading: isLoadingTrucks, isError: isErrorTrucks, refetch: refetchTrucks } = useListTrucks();
+  const { data: bundles = [], isLoading: isLoadingBundles, isError: isErrorBundles, refetch: refetchBundles } = useListBundles();
   
   const {
     selectedTruckId, setSelectedTruckId,
@@ -382,6 +382,22 @@ export default function Calculator() {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  if (isErrorTrucks || isErrorBundles) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full gap-4 text-center">
+        <AlertTriangle className="h-10 w-10 text-destructive" />
+        <div>
+          <p className="font-semibold text-lg">Não foi possível conectar ao servidor</p>
+          <p className="text-muted-foreground text-sm mt-1">Verifique sua conexão e tente novamente.</p>
+        </div>
+        <Button onClick={() => { refetchTrucks(); refetchBundles(); }} variant="outline" className="gap-2">
+          <RotateCcw className="h-4 w-4" />
+          Tentar novamente
+        </Button>
       </div>
     );
   }
