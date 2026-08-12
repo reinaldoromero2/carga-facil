@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { PackageOpen, Truck, Calculator, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DataManager } from "@/components/DataManager";
 
 const navItems = [
   { name: "Calculadora", path: "/", icon: Calculator },
@@ -45,6 +46,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
         
         <div className="p-4 border-t border-sidebar-border space-y-1">
+          <DataManager />
           <div className="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground/70 hover:text-sidebar-foreground cursor-pointer">
             <LogOut className="h-4 w-4" />
             Sair
