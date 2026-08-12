@@ -28,7 +28,10 @@ export function DataManager() {
     try {
       const res = await fetch("/api/data/export");
       if (!res.ok) throw new Error("Falha ao exportar.");
-      const blob = await res.blob();
+      const arrayBuffer = await res.arrayBuffer();
+      const blob = new Blob([arrayBuffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
