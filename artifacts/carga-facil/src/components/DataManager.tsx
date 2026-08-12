@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 export function DataManager() {
   const [open, setOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [status, setStatus] = useState<
     | { kind: "idle" }
@@ -22,13 +23,25 @@ export function DataManager() {
   const fileRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
-  const handleExport = () => {
-    const a = document.createElement("a");
-    a.href = "/api/data/export";
-    a.download = "";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const res = await fetch("/api/data/export");
+      if (!res.ok) throw new Error("Falha ao exportar.");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `carga-facil-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      setStatus({ kind: "error", message: "Não foi possível exportar o arquivo." });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -82,9 +95,9 @@ export function DataManager() {
             <p className="text-xs text-muted-foreground">
               Baixa um arquivo Excel (.xlsx) com todos os caminhões e fardos cadastrados.
             </p>
-            <Button onClick={handleExport} variant="outline" className="w-full gap-2">
-              <Download className="h-4 w-4" />
-              Baixar Excel
+            <Button onClick={handleExport} disabled={exporting} variant="outline" className="w-full gap-2">
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {exporting ? "Exportando…" : "Baixar Excel"}
             </Button>
           </div>
 
