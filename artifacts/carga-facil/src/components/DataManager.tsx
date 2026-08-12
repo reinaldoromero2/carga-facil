@@ -11,6 +11,9 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 
+// Mirrors the setBaseUrl logic in main.tsx — prepends the API base when set.
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "") ?? "";
+
 export function DataManager() {
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -26,7 +29,7 @@ export function DataManager() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const res = await fetch("/api/data/export");
+      const res = await fetch(`${API_BASE}/api/data/export`);
       if (!res.ok) throw new Error("Falha ao exportar.");
       const arrayBuffer = await res.arrayBuffer();
       const blob = new Blob([arrayBuffer], {
@@ -59,7 +62,7 @@ export function DataManager() {
       const form = new FormData();
       form.append("file", file);
 
-      const res = await fetch("/api/data/import", { method: "POST", body: form });
+      const res = await fetch(`${API_BASE}/api/data/import`, { method: "POST", body: form });
       const data = await res.json();
 
       if (!res.ok) {
